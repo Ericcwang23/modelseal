@@ -33,6 +33,7 @@ class ProbeResult:
     raw_answer: str
     normalized_answer: Optional[str]
     timestamp: float
+    tokens: int = 0
 
 
 @dataclass
@@ -113,7 +114,9 @@ async def send_single_probe(
             data = resp.json()
             raw = data["choices"][0]["message"]["content"].strip()
             normalized = normalize_answer(raw, cell.probe_type.value, cell.language.value)
-            return raw, normalized
+            usage = data.get("usage", {})
+            tokens = usage.get("total_tokens", 0)
+            return raw, normalized, tokens
 
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
             last_error = e
@@ -127,7 +130,7 @@ async def send_single_probe(
             else:
                 logger.warning("Probe failed for cell=%s after %d retries: %s", cell.cell_id, config.max_retries, e)
 
-    return "", None
+    return "", None, 0
 
 
 def _build_existing_index(
@@ -204,11 +207,12 @@ async def collect_fingerprint(
             async with semaphore:
                 progress.current_cell = cell.cell_id
                 try:
-                    raw, normalized = await send_single_probe(client, config, cell)
+                    raw, normalized, tokens = await send_single_probe(client, config, cell)
                 except Exception as e:
                     # Probe failed after all retries — record as empty result
                     raw = ""
                     normalized = None
+                    tokens = 0
                     progress.failed += 1
                     progress.elapsed_seconds = time.time() - start_time
                     if on_progress:
@@ -235,6 +239,7 @@ async def collect_fingerprint(
                     raw_answer=raw,
                     normalized_answer=normalized,
                     timestamp=time.time(),
+                    tokens=tokens,
                 )
                 results[cell.cell_id].append(result)
                 if raw:

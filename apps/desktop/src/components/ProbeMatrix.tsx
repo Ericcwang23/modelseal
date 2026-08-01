@@ -25,7 +25,7 @@ const PROBE_ORDER = [
 const LANG_ORDER = ['en', 'ru', 'zh', 'ar']
 
 export function ProbeMatrix() {
-  const { fingerprint, isCollecting, verification, collectLog } = useStore()
+  const { fingerprint, isCollecting, verification, collectLog, totalTokens } = useStore()
 
   const getCellData = (probeType: string, lang: string) => {
     const cellId = `${probeType}_${lang}`
@@ -107,6 +107,11 @@ export function ProbeMatrix() {
               ))}
             </div>
           )}
+        </div>
+      )}
+      {isCollecting && totalTokens > 0 && (
+        <div className="muted mono" style={{ marginTop: '0.3846rem', fontSize: '0.6923rem', textAlign: 'right' }}>
+          Total tokens: {totalTokens.toLocaleString()}
         </div>
       )}
     </div>

@@ -38,6 +38,8 @@ type AppState = {
   collectLog: string[]
   addLogEntry: (entry: string) => void
   clearLog: () => void
+  totalTokens: number
+  setTotalTokens: (n: number) => void
 
   // Audit management
   audits: AuditSummary[]
@@ -109,6 +111,8 @@ export const useStore = create<AppState>((set, get) => ({
   collectLog: [],
   addLogEntry: (entry) => set((state) => ({ collectLog: [...state.collectLog, entry].slice(-100) })),
   clearLog: () => set({ collectLog: [] }),
+  totalTokens: 0,
+  setTotalTokens: (n) => set({ totalTokens: n }),
 
   // Audit management
   audits: [],

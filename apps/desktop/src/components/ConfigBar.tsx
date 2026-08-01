@@ -11,6 +11,7 @@ export function ConfigBar() {
     setConfig, isCollecting, setCollecting,
     setProgress, setFingerprint, setVerification,
     addLogEntry, clearLog,
+    setTotalTokens,
     collectTotal, collectProgress, fingerprint,
     endpoints, selectedEndpointIdx,
     addEndpoint, removeEndpoint, selectEndpoint,
@@ -171,6 +172,7 @@ export function ConfigBar() {
     setVerification(null)
     setProgress(0, samplesPerCell * 40)
     clearLog()
+    setTotalTokens(0)
     addLogEntry(`Starting collection: ${modelName} (${samplesPerCell} samples/cell)`)
 
     // Save config
@@ -219,10 +221,12 @@ export function ConfigBar() {
           if (payload.type === 'sample') {
             setFingerprint(payload.fingerprint)
             setProgress(payload.completed, payload.total)
+            if (payload.total_tokens) setTotalTokens(payload.total_tokens)
             addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: ${payload.normalized_answer === null ? 'FAILED' : `"${payload.normalized_answer}"`}`)
           } else if (payload.type === 'done') {
             if (payload.fingerprint) setFingerprint(payload.fingerprint)
             if (payload.verification) setVerification(payload.verification)
+            if (payload.total_tokens) setTotalTokens(payload.total_tokens)
             addLogEntry(`Collection complete. Audit saved.`)
           } else if (payload.type === 'error') {
             addLogEntry(`ERROR: ${payload.message}`)

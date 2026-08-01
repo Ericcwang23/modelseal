@@ -386,6 +386,7 @@ async def collect_stream(req: CollectRequest):
             # Build partial fingerprint
             results[result.cell_id].append(result)
             fp = build_fingerprint(req.model_name, results)
+            total_tokens = sum(getattr(r, "tokens", 0) for cell_results in results.values() for r in (cell_results if isinstance(cell_results, list) else []))
             payload = {
                 "type": "sample",
                 "cell_id": result.cell_id,
@@ -395,6 +396,7 @@ async def collect_stream(req: CollectRequest):
                 "fingerprint": fp.to_dict(),
                 "completed": sum(len(v) for v in results.values()),
                 "total": req.samples_per_cell * 40,
+                "total_tokens": total_tokens,
             }
             queue.put_nowait(payload)
 
@@ -445,11 +447,13 @@ async def collect_stream(req: CollectRequest):
                 "updated_at": time.time(),
             }
             save_audit(sid, audit)
+            final_total_tokens = sum(getattr(r, "tokens", 0) for cell_results in results.values() for r in (cell_results if isinstance(cell_results, list) else []))
             final_payload = {
                 "type": "done",
                 "fingerprint": fp.to_dict(),
                 "verification": ver_dict,
                 "audit_id": sid,
+                "total_tokens": final_total_tokens,
             }
             yield f"data: {json.dumps(final_payload, ensure_ascii=False)}\n\n"
 
