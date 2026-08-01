@@ -118,7 +118,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     <div className="settings-overlay" onClick={onClose}>
       <div className="settings-modal" onClick={e => e.stopPropagation()}>
         <div className="settings-header">
-          <span className="mono" style={{ fontWeight: 800, fontSize: '14px' }}>Settings</span>
+          <span className="mono" style={{ fontWeight: 800, fontSize: '1.0769rem' }}>Settings</span>
           <div className="grow" />
           <button className="ghost" onClick={onClose} style={{ padding: '4px 10px' }}>Close</button>
         </div>
@@ -241,7 +241,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   style={{ width: '80px' }}
                 />
               </div>
-              <div className="muted mono" style={{ fontSize: '10px', marginTop: '4px' }}>
+              <div className="muted mono" style={{ fontSize: '0.7692rem', marginTop: '4px' }}>
                 Lower concurrency = fewer 429 errors but slower collection.
                 Retries use exponential backoff: delay * 2^attempt.
                 Paper default: 0.15 (40-cell), 0.18 (8-cell).
@@ -253,7 +253,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <div className="col" style={{ gap: '12px' }}>
               <div>
                 <div className="setting-label" style={{ marginBottom: '4px' }}>Data directory</div>
-                <div className="mono" style={{ fontSize: '11px', color: 'var(--ink-2)', wordBreak: 'break-all' }}>
+                <div className="mono" style={{ fontSize: '0.8462rem', color: 'var(--ink-2)', wordBreak: 'break-all' }}>
                   {dataDir}
                 </div>
               </div>
@@ -263,7 +263,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   User fingerprints ({userFingerprints.length})
                 </div>
                 {userFingerprints.length === 0 ? (
-                  <div className="muted mono" style={{ fontSize: '11px' }}>
+                  <div className="muted mono" style={{ fontSize: '0.8462rem' }}>
                     No user fingerprints saved. Collect and save one from the audit result.
                   </div>
                 ) : (
@@ -271,12 +271,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
                     {userFingerprints.map(fp => (
                       <div key={fp.file} className="comparison-row">
                         <span className="model-name">{fp.model_name}</span>
-                        <span className="muted mono" style={{ fontSize: '10px' }}>
+                        <span className="muted mono" style={{ fontSize: '0.7692rem' }}>
                           {fp.cells_count} cells / {fp.total_samples} samples
                         </span>
                         <button
                           className="ghost"
-                          style={{ padding: '2px 8px', fontSize: '10px' }}
+                          style={{ padding: '2px 8px', fontSize: '0.7692rem' }}
                           onClick={() => deleteFingerprint(fp.file)}
                         >
                           Delete
@@ -287,7 +287,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 )}
               </div>
 
-              <div className="muted mono" style={{ fontSize: '10px', marginTop: '4px' }}>
+              <div className="muted mono" style={{ fontSize: '0.7692rem', marginTop: '4px' }}>
                 Built-in reference: 170 models from Bruckner (2026).
                 User fingerprints are stored as JSON in the data directory.
               </div>

@@ -19,8 +19,8 @@ export function ResultPanel() {
       <div className="card">
         <div className="card-title"><span>Verification Result</span></div>
         <div className="center" style={{ height: '200px', flexDirection: 'column' }}>
-          <div className="muted" style={{ fontSize: '15px', fontWeight: 600 }}>No data yet</div>
-          <div className="muted mono" style={{ fontSize: '11px', marginTop: '6px' }}>
+          <div className="muted" style={{ fontSize: '1.1538rem', fontWeight: 600 }}>No data yet</div>
+          <div className="muted mono" style={{ fontSize: '0.8462rem', marginTop: '6px' }}>
             Configure endpoint and run audit
           </div>
         </div>
@@ -72,7 +72,7 @@ export function ResultPanel() {
           background: 'var(--gold-3)',
           borderRadius: '6px',
         }}>
-          <div className="mono" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ink)' }}>
+          <div className="mono" style={{ fontSize: '0.8462rem', fontWeight: 700, color: 'var(--ink)' }}>
             Closest match: {verification.matched_model}
           </div>
         </div>
@@ -80,7 +80,7 @@ export function ResultPanel() {
 
       {comparisons.length > 0 && (
         <div>
-          <div className="muted mono" style={{ fontSize: '10px', marginBottom: '4px' }}>
+          <div className="muted mono" style={{ fontSize: '0.7692rem', marginBottom: '4px' }}>
             Top {comparisons.length} comparisons
           </div>
           <div className="comparison-list">
@@ -96,7 +96,7 @@ export function ResultPanel() {
         </div>
       )}
 
-      <div className="muted mono" style={{ fontSize: '10px' }}>
+      <div className="muted mono" style={{ fontSize: '0.7692rem' }}>
         Samples: {verification.samples_collected} | Model: {verification.claimed_model}
       </div>
     </div>

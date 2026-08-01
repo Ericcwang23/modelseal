@@ -714,13 +714,13 @@ input[type="range"]::-moz-range-thumb {
   color: var(--paper);
   border: var(--bw) solid var(--ink);
   border-radius: var(--radius-sm);
-  font-size: 11px;
+  font-size: 0.8462rem;
 }
 .cb-resume-text { flex: 1; }
 .cb-resume-banner .small-btn {
   background: var(--paper);
   color: var(--ink);
-  font-size: 10px;
+  font-size: 0.7692rem;
 }
 .cb-resume-banner .small-btn.ghost {
   background: transparent;
@@ -755,7 +755,7 @@ input[type="range"]::-moz-range-thumb {
   border: var(--bw) solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 0.8462rem;
   transition: border-color 0.1s;
 }
 .audit-item:hover {
@@ -774,7 +774,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .audit-model {
   font-weight: 700;
-  font-size: 12px;
+  font-size: 0.9231rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -794,7 +794,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 3px 0;
 }
 .audit-verdict {
-  font-size: 9px;
+  font-size: 0.6923rem;
   font-weight: 700;
   text-transform: uppercase;
   padding: 1px 5px;
@@ -808,7 +808,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   justify-content: space-between;
   margin: 2px 0;
-  font-size: 9px;
+  font-size: 0.6923rem;
 }
 .main-content {
   flex: 1;
