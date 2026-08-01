@@ -287,14 +287,7 @@ button.ghost:hover:not(:disabled) {
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Main Content ──────────────────────────────────────────────────── */
-main {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  padding: 16px 20px;
-  min-height: 0;
-  background: var(--paper);
-}
+/* main layout defined later with sidebar support */
 
 /* ── Cards — only one layer of shadow ──────────────────────────────── */
 .card {
@@ -803,7 +796,8 @@ input[type="range"]::-moz-range-thumb {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   padding: 16px 20px;
-  overflow: hidden;
+  min-height: 0;
+  background: var(--paper);
 }
 
 /* main layout with sidebar */
