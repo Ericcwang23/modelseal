@@ -32,9 +32,14 @@ def get_sessions_dir() -> Path:
     d.mkdir(parents=True, exist_ok=True)
     return d
 
-def session_id(base_url: str, model_name: str, samples_per_cell: int) -> str:
-    """Generate a stable session ID from endpoint + model + samples."""
-    raw = f"{base_url}|{model_name}|{samples_per_cell}"
+def session_id(base_url: str, model_name: str, samples_per_cell: int = 0) -> str:
+    """Generate a stable session ID from endpoint + model only.
+    
+    samples_per_cell is ignored — same endpoint+model always maps to the
+    same session, so you can collect 10 samples then bump to 30 and the
+    existing 10 samples are reused (only samples 10-29 are collected).
+    """
+    raw = f"{base_url}|{model_name}"
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 def session_path(sid: str) -> Path:
@@ -249,15 +254,12 @@ async def collect(req: CollectRequest):
     """
     sid = session_id(req.base_url, req.model_name, req.samples_per_cell)
 
-    # Load existing results if resuming
-    existing_results = None
-    if req.resume:
-        existing_results = load_session_results(sid)
-        if existing_results:
-            total_existing = sum(len(v) for v in existing_results.values())
-            logger.info("Resuming session %s with %d existing samples", sid, total_existing)
-        else:
-            logger.info("Resume requested but no existing session %s, starting fresh", sid)
+    # Always load existing results for incremental collection
+    existing_results = load_session_results(sid)
+    if existing_results:
+        total_existing = sum(len(v) for v in existing_results.values())
+        if total_existing > 0:
+            logger.info("Incremental collection: %d existing samples for session %s", total_existing, sid)
 
     config = CollectionConfig(
         base_url=req.base_url,
@@ -289,8 +291,8 @@ async def collect(req: CollectRequest):
     results = await collect_fingerprint(config, on_sample=on_sample, existing_results=existing_results)
     fp = build_fingerprint(req.model_name, results)
 
-    # Clean up session after successful completion
-    delete_session(sid)
+    # Keep session JSONL for incremental re-collection (e.g. 10→30)
+    # Session is cleaned up only when audit is deleted
 
     # Auto-verify against reference library
     refs = _load_reference_fingerprints()
@@ -336,9 +338,12 @@ async def collect_stream(req: CollectRequest):
     """
     sid = session_id(req.base_url, req.model_name, req.samples_per_cell)
 
-    existing_results = None
-    if req.resume:
-        existing_results = load_session_results(sid)
+    # Always load existing results for incremental collection (e.g. 10→30)
+    existing_results = load_session_results(sid)
+    if existing_results:
+        total_existing = sum(len(v) for v in existing_results.values())
+        if total_existing > 0:
+            logger.info("Incremental collection: %d existing samples for session %s", total_existing, sid)
 
     config = CollectionConfig(
         base_url=req.base_url,
@@ -411,7 +416,7 @@ async def collect_stream(req: CollectRequest):
 
         if payload["type"] == "done":
             fp = build_fingerprint(req.model_name, results)
-            delete_session(sid)
+            # Keep session JSONL for incremental re-collection
             refs = _load_reference_fingerprints()
             verification = verify_endpoint(
                 endpoint_fingerprint=fp,
@@ -543,8 +548,7 @@ async def resume_audit(aid: str, req: CollectRequest):
     results = await collect_fingerprint(config, on_sample=on_sample, existing_results=existing_results)
     fp = build_fingerprint(config.model_name, results)
 
-    delete_session(aid)
-
+    # Keep session JSONL for incremental re-collection
     refs = _load_reference_fingerprints()
     verification = verify_endpoint(
         endpoint_fingerprint=fp,
