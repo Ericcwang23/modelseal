@@ -198,6 +198,7 @@ export function ConfigBar() {
           max_concurrent: collectParams.max_concurrent,
           max_retries: collectParams.max_retries,
           retry_base_delay: collectParams.retry_base_delay,
+          reasoning_effort: 'none',
         }),
       })
 

@@ -271,6 +271,7 @@ async def collect(req: CollectRequest):
         max_concurrent=req.max_concurrent,
         max_retries=req.max_retries,
         retry_base_delay=req.retry_base_delay,
+        reasoning_effort=req.reasoning_effort,
     )
 
     # Save session metadata
@@ -355,6 +356,7 @@ async def collect_stream(req: CollectRequest):
         max_concurrent=req.max_concurrent,
         max_retries=req.max_retries,
         retry_base_delay=req.retry_base_delay,
+        reasoning_effort=req.reasoning_effort,
     )
 
     save_session_meta(sid, {

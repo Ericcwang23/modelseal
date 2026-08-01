@@ -80,6 +80,8 @@ async def send_single_probe(
         "temperature": config.temperature,
         "max_tokens": config.max_tokens,
     }
+    if config.reasoning_effort:
+        payload["reasoning_effort"] = config.reasoning_effort
     headers = {
         "Authorization": f"Bearer {config.api_key}",
         "Content-Type": "application/json",
