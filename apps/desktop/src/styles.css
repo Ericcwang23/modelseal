@@ -820,3 +820,31 @@ button.primary.muted-btn:disabled {
   background: var(--card);
   color: var(--ink-3);
 }
+
+/* Collection log */
+.collect-log {
+  margin-top: 0.7692rem;
+  padding: 0.5rem;
+  background: var(--paper-2);
+  border: 1px solid var(--ink-2);
+  border-radius: var(--radius-sm);
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.log-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1538rem;
+}
+.log-entry {
+  font-family: var(--font-mono);
+  font-size: 0.6923rem;
+  color: var(--ink-2);
+  padding: 0.1538rem 0;
+  border-bottom: 1px solid rgba(47,0,13,0.06);
+}
+.log-entry:last-child {
+  border-bottom: none;
+  color: var(--ink);
+  font-weight: 600;
+}

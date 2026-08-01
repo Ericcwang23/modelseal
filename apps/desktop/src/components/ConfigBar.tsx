@@ -10,6 +10,7 @@ export function ConfigBar() {
     baseUrl, apiKey, modelName, samplesPerCell,
     setConfig, isCollecting, setCollecting,
     setProgress, setFingerprint, setVerification,
+    addLogEntry, clearLog,
     collectTotal, collectProgress, fingerprint,
     endpoints, selectedEndpointIdx,
     addEndpoint, removeEndpoint, selectEndpoint,

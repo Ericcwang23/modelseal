@@ -34,6 +34,11 @@ type AppState = {
   setFingerprint: (f: FingerprintData | null) => void
   setVerification: (v: VerificationResultData | null) => void
 
+  // Collection log (real-time)
+  collectLog: string[]
+  addLogEntry: (entry: string) => void
+  clearLog: () => void
+
   // Audit management
   audits: AuditSummary[]
   selectedAuditId: string | null
@@ -99,6 +104,11 @@ export const useStore = create<AppState>((set, get) => ({
   verification: null,
   setFingerprint: (f) => set({ fingerprint: f }),
   setVerification: (v) => set({ verification: v }),
+
+  // Collection log
+  collectLog: [],
+  addLogEntry: (entry) => set((state) => ({ collectLog: [...state.collectLog, entry].slice(-100) })),
+  clearLog: () => set({ collectLog: [] }),
 
   // Audit management
   audits: [],

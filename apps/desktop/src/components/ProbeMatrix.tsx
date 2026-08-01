@@ -25,7 +25,7 @@ const PROBE_ORDER = [
 const LANG_ORDER = ['en', 'ru', 'zh', 'ar']
 
 export function ProbeMatrix() {
-  const { fingerprint, isCollecting, verification } = useStore()
+  const { fingerprint, isCollecting, verification, collectLog } = useStore()
 
   const getCellData = (probeType: string, lang: string) => {
     const cellId = `${probeType}_${lang}`
