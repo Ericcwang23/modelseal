@@ -48,6 +48,7 @@ class CollectionConfig:
     max_concurrent: int = 3
     max_retries: int = 3
     retry_base_delay: float = 1.0
+    reasoning_effort: Optional[str] = None  # "none" disables reasoning
 
 
 @dataclass

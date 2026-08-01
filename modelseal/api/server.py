@@ -243,6 +243,7 @@ class CollectRequest(BaseModel):
     max_retries: int = 3
     retry_base_delay: float = 1.0
     resume: bool = False
+    reasoning_effort: Optional[str] = "none"  # default: disable reasoning
 
 
 @app.post("/api/collect")
