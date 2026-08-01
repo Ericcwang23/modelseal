@@ -329,11 +329,11 @@ main {
 }
 .probe-matrix-grid {
   display: grid;
-  grid-template-columns: 3.8462rem repeat(4, 1fr);
+  grid-template-columns: 5rem repeat(4, 1fr);
   gap: 0.2308rem;
   font-size: 0.8462rem;
 }
-.pm-corner { width: 3.8462rem; }
+.pm-corner { width: 5rem; }
 .pm-header {
   font-family: var(--font-mono);
   font-weight: 700;
@@ -354,6 +354,9 @@ main {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pm-row {
   display: contents;
