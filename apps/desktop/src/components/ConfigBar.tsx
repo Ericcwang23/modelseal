@@ -218,7 +218,7 @@ export function ConfigBar() {
           if (payload.type === 'sample') {
             setFingerprint(payload.fingerprint)
             setProgress(payload.completed, payload.total)
-            addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: "${payload.normalized_answer}"`)
+            addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: ${payload.normalized_answer === null ? 'FAILED' : `"${payload.normalized_answer}"`}`)
           } else if (payload.type === 'done') {
             if (payload.fingerprint) setFingerprint(payload.fingerprint)
             if (payload.verification) setVerification(payload.verification)

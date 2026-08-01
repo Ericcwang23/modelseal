@@ -200,7 +200,30 @@ async def collect_fingerprint(
 
             async with semaphore:
                 progress.current_cell = cell.cell_id
-                raw, normalized = await send_single_probe(client, config, cell)
+                try:
+                    raw, normalized = await send_single_probe(client, config, cell)
+                except Exception as e:
+                    # Probe failed after all retries — record as empty result
+                    raw = ""
+                    normalized = None
+                    progress.failed += 1
+                    progress.elapsed_seconds = time.time() - start_time
+                    if on_progress:
+                        on_progress(progress)
+                    if on_sample:
+                        # Send a failed-sample event so frontend knows
+                        result = ProbeResult(
+                            cell_id=cell.cell_id,
+                            probe_type=cell.probe_type.value,
+                            language=cell.language.value,
+                            sample_idx=sample_idx,
+                            raw_answer="",
+                            normalized_answer=None,
+                            timestamp=time.time(),
+                        )
+                        on_sample(sample_idx, result)
+                    return
+
                 result = ProbeResult(
                     cell_id=cell.cell_id,
                     probe_type=cell.probe_type.value,
@@ -226,7 +249,7 @@ async def collect_fingerprint(
             for i in range(config.samples_per_cell):
                 tasks.append(run_sample(cell, i))
 
-        await asyncio.gather(*tasks)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     return results
 
