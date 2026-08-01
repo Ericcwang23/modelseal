@@ -1,0 +1,46 @@
+{
+  "name": "Ink Wash",
+  "description": "Minimal black ink on rice paper",
+  "colors": {
+    "ink":        "#1a1a1a",
+    "ink-2":      "#4a4a4a",
+    "ink-3":      "#7a7a7a",
+
+    "paper":      "#f5f0e0",
+    "paper-2":    "#ede5d0",
+    "paper-3":    "#e0d8c0",
+    "card":       "#fffef8",
+
+    "cyan":       "#1a1a1a",
+    "cyan-deep":  "#000000",
+    "cyan-soft":  "#e0e0e0",
+    "cyan-bg":    "#f0f0f0",
+
+    "accent-2":   "#c0a060",
+    "accent-3":   "#d4b870",
+    "accent-4":   "#e0c880",
+
+    "ok":         "#2a7a2a",
+    "warn":       "#c0a060",
+    "err":        "#8a0e1f",
+
+    "text":       "#1a1a1a",
+    "text-muted": "#6a6a6a",
+    "border":     "#1a1a1a"
+  },
+  "shadows": {
+    "sm": "2px 2px 0",
+    "md": "3px 3px 0",
+    "lg": "5px 5px 0"
+  },
+  "fonts": {
+    "sans": "Geist, Inter, -apple-system, system-ui, Segoe UI Variable, PingFang SC, Microsoft YaHei, sans-serif",
+    "mono": "Geist Mono, JetBrains Mono, ui-monospace, SF Mono, Consolas, Cascadia Mono, monospace"
+  },
+  "radius": {
+    "sm": "4px",
+    "md": "8px",
+    "lg": "12px"
+  },
+  "border-width": "2px"
+}

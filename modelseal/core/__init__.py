@@ -1,0 +1,1 @@
+"""Core fingerprinting logic."""

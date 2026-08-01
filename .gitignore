@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+apps/desktop/dist/
+
+# Tauri
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ModelSeal user data
+modelseal/data/user_fingerprints/
+
+# Temp
+tmp/
+# Vite cache
+apps/desktop/node_modules/.vite/
+

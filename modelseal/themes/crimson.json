@@ -1,0 +1,46 @@
+{
+  "name": "Crimson Seal",
+  "description": "Classic red seal on cream paper",
+  "colors": {
+    "ink":        "#1a0a0a",
+    "ink-2":      "#4a2020",
+    "ink-3":      "#7a5050",
+
+    "paper":      "#fff0a0",
+    "paper-2":    "#fff5c0",
+    "paper-3":    "#fffae0",
+    "card":       "#fffbe6",
+
+    "cyan":       "#bb142a",
+    "cyan-deep":  "#8a0e1f",
+    "cyan-soft":  "#ffd0d0",
+    "cyan-bg":    "#ffe0e0",
+
+    "accent-2":   "#ffc458",
+    "accent-3":   "#fbda41",
+    "accent-4":   "#ffeb56",
+
+    "ok":         "#bb142a",
+    "warn":       "#ffc458",
+    "err":        "#8a0e1f",
+
+    "text":       "#1a0a0a",
+    "text-muted": "#4a2020",
+    "border":     "#1a0a0a"
+  },
+  "shadows": {
+    "sm": "2px 2px 0",
+    "md": "3px 3px 0",
+    "lg": "5px 5px 0"
+  },
+  "fonts": {
+    "sans": "Geist, Inter, -apple-system, system-ui, Segoe UI Variable, PingFang SC, Microsoft YaHei, sans-serif",
+    "mono": "Geist Mono, JetBrains Mono, ui-monospace, SF Mono, Consolas, Cascadia Mono, monospace"
+  },
+  "radius": {
+    "sm": "4px",
+    "md": "8px",
+    "lg": "12px"
+  },
+  "border-width": "2px"
+}

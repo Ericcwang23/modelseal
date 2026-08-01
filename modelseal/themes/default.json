@@ -1,0 +1,46 @@
+{
+  "name": "ModelSeal Default",
+  "description": "Wine seal on aged paper",
+  "colors": {
+    "ink":        "#2f000d",
+    "ink-2":      "#5a2030",
+    "ink-3":      "#8a5060",
+
+    "paper":      "#fbda41",
+    "paper-2":    "#fce870",
+    "paper-3":    "#fff0a0",
+    "card":       "#fffbe6",
+
+    "cyan":       "#974762",
+    "cyan-deep":  "#6d2f45",
+    "cyan-soft":  "#e8d0d8",
+    "cyan-bg":    "#f0e0e4",
+
+    "accent-2":   "#ffc458",
+    "accent-3":   "#ffeb56",
+    "accent-4":   "#fff15e",
+
+    "ok":         "#974762",
+    "warn":       "#ffc458",
+    "err":        "#8a0e1f",
+
+    "text":       "#2f000d",
+    "text-muted": "#5a2030",
+    "border":     "#2f000d"
+  },
+  "shadows": {
+    "sm": "2px 2px 0",
+    "md": "3px 3px 0",
+    "lg": "5px 5px 0"
+  },
+  "fonts": {
+    "sans": "Geist, Inter, -apple-system, system-ui, Segoe UI Variable, PingFang SC, Microsoft YaHei, sans-serif",
+    "mono": "Geist Mono, JetBrains Mono, ui-monospace, SF Mono, Consolas, Cascadia Mono, monospace"
+  },
+  "radius": {
+    "sm": "4px",
+    "md": "8px",
+    "lg": "12px"
+  },
+  "border-width": "2px"
+}

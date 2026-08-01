@@ -1,0 +1,326 @@
+"""FastAPI sidecar server for ModelSeal.
+
+Runs on localhost, called by the Tauri frontend.
+Handles: theme delivery, fingerprint collection, verification, reference library management.
+"""
+
+import json
+import os
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from ..core.probes import get_all_cells, ProbeType, Language
+from ..core.collector import CollectionConfig, collect_fingerprint
+from ..core.fingerprint import Fingerprint, build_fingerprint, compare_fingerprints
+from ..core.verify import verify_endpoint, VerificationResult, Verdict
+from .config import load_config, save_config, get_config_dir, get_user_fingerprints_dir, get_data_directory
+
+app = FastAPI(title="ModelSeal API", version="0.1.0")
+
+# CORS for dev mode (Tauri dev server on different port)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Paths
+THEMES_DIR = Path(__file__).parent.parent / "themes"
+DATA_DIR = Path(__file__).parent.parent / "data"
+USER_FINGERPRINTS_DIR = get_user_fingerprints_dir()
+
+
+# ─── Theme API ───────────────────────────────────────────────────────
+
+@app.get("/api/theme")
+async def get_theme(theme_name: Optional[str] = None):
+    """Get the current theme. If theme_name is given, switch to it."""
+    if theme_name is None:
+        theme_name = os.environ.get("MODELOSEAL_THEME", "default")
+
+    theme_file = THEMES_DIR / f"{theme_name}.json"
+    if not theme_file.exists():
+        theme_file = THEMES_DIR / "default.json"
+
+    return json.loads(theme_file.read_text(encoding="utf-8"))
+
+
+@app.get("/api/themes")
+async def list_themes():
+    """List all available themes."""
+    themes = []
+    for f in sorted(THEMES_DIR.glob("*.json")):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        themes.append({
+            "id": f.stem,
+            "name": data.get("name", f.stem),
+            "description": data.get("description", ""),
+        })
+    return themes
+
+
+# ─── Probe info ──────────────────────────────────────────────────────
+
+@app.get("/api/probes")
+async def get_probes():
+    """Get all probe cell definitions."""
+    cells = get_all_cells()
+    return {
+        "cells": [
+            {
+                "cell_id": c.cell_id,
+                "probe_type": c.probe_type.value,
+                "language": c.language.value,
+                "prompt": c.prompt,
+            }
+            for c in cells
+        ],
+        "total_cells": len(cells),
+        "languages": [l.value for l in Language],
+        "probe_types": [p.value for p in ProbeType],
+    }
+
+
+# ─── Fingerprint collection ──────────────────────────────────────────
+
+class CollectRequest(BaseModel):
+    base_url: str
+    api_key: str
+    model_name: str
+    samples_per_cell: int = 30
+    temperature: float = 1.0
+    max_tokens: int = 16
+    max_concurrent: int = 3
+    max_retries: int = 3
+    retry_base_delay: float = 1.0
+
+
+@app.post("/api/collect")
+async def collect(req: CollectRequest):
+    """Collect a fingerprint from an LLM endpoint."""
+    config = CollectionConfig(
+        base_url=req.base_url,
+        api_key=req.api_key,
+        model_name=req.model_name,
+        samples_per_cell=req.samples_per_cell,
+        temperature=req.temperature,
+        max_tokens=req.max_tokens,
+        max_concurrent=req.max_concurrent,
+        max_retries=req.max_retries,
+        retry_base_delay=req.retry_base_delay,
+    )
+
+    results = await collect_fingerprint(config)
+    fp = build_fingerprint(req.model_name, results)
+
+    return fp.to_dict()
+
+
+# ─── Verification ────────────────────────────────────────────────────
+
+class VerifyRequest(BaseModel):
+    endpoint_fingerprint: dict
+    claimed_model: str
+    threshold: float = 0.15
+
+
+@app.post("/api/verify")
+async def verify(req: VerifyRequest):
+    """Verify an endpoint against the reference fingerprint library."""
+    endpoint_fp = Fingerprint.from_dict(req.endpoint_fingerprint)
+
+    # Load reference fingerprints (built-in + user-created)
+    refs = _load_reference_fingerprints()
+
+    result = verify_endpoint(
+        endpoint_fingerprint=endpoint_fp,
+        reference_fingerprints=refs,
+        claimed_model=req.claimed_model,
+        threshold=req.threshold,
+    )
+
+    return result.to_dict()
+
+
+# ─── Reference fingerprint library ───────────────────────────────────
+
+@app.get("/api/references")
+async def list_references():
+    """List all reference fingerprints (built-in + user)."""
+    refs = []
+
+    # Built-in
+    builtin_file = DATA_DIR / "reference_fingerprints.json"
+    if builtin_file.exists():
+        data = json.loads(builtin_file.read_text(encoding="utf-8"))
+        for fp_data in data.get("fingerprints", []):
+            refs.append({
+                "model_name": fp_data["model_name"],
+                "source": "builtin",
+                "cells_count": len(fp_data.get("cells", {})),
+            })
+
+    # User-created
+    if USER_FINGERPRINTS_DIR.exists():
+        for f in sorted(USER_FINGERPRINTS_DIR.glob("*.json")):
+            data = json.loads(f.read_text(encoding="utf-8"))
+            refs.append({
+                "model_name": data["model_name"],
+                "source": "user",
+                "cells_count": len(data.get("cells", {})),
+                "file": f.name,
+            })
+
+    return {"references": refs, "total": len(refs)}
+
+
+@app.post("/api/references/save")
+async def save_reference(fingerprint: dict):
+    """Save a collected fingerprint as a user reference."""
+    USER_FINGERPRINTS_DIR.mkdir(parents=True, exist_ok=True)
+    model_name = fingerprint.get("model_name", "unknown")
+    # Sanitize filename
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in model_name)
+    filename = f"{safe_name}.json"
+    filepath = USER_FINGERPRINTS_DIR / filename
+    filepath.write_text(json.dumps(fingerprint, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"saved": True, "file": filename}
+
+
+@app.delete("/api/references/{filename}")
+async def delete_reference(filename: str):
+    """Delete a user reference fingerprint."""
+    filepath = USER_FINGERPRINTS_DIR / filename
+    if not filepath.exists():
+        raise HTTPException(status_code=404, detail="Reference not found")
+    filepath.unlink()
+    return {"deleted": True}
+
+
+def _load_reference_fingerprints() -> list[Fingerprint]:
+    """Load all reference fingerprints (built-in + user)."""
+    refs = []
+
+    # Built-in
+    builtin_file = DATA_DIR / "reference_fingerprints.json"
+    if builtin_file.exists():
+        data = json.loads(builtin_file.read_text(encoding="utf-8"))
+        for fp_data in data.get("fingerprints", []):
+            refs.append(Fingerprint.from_dict(fp_data))
+
+    # User-created
+    if USER_FINGERPRINTS_DIR.exists():
+        for f in sorted(USER_FINGERPRINTS_DIR.glob("*.json")):
+            data = json.loads(f.read_text(encoding="utf-8"))
+            refs.append(Fingerprint.from_dict(data))
+
+    return refs
+
+
+# ─── Compare two fingerprints directly ───────────────────────────────
+
+class CompareRequest(BaseModel):
+    fingerprint_a: dict
+    fingerprint_b: dict
+
+
+@app.post("/api/compare")
+async def compare(req: CompareRequest):
+    """Compare two fingerprints directly."""
+    fp_a = Fingerprint.from_dict(req.fingerprint_a)
+    fp_b = Fingerprint.from_dict(req.fingerprint_b)
+    return compare_fingerprints(fp_a, fp_b)
+
+
+
+# --- Models API ---
+
+@app.post("/api/models")
+async def list_models(req: dict):
+    """Fetch available models from an OpenAI-compatible endpoint."""
+    import httpx
+    base_url = req.get("base_url", "").rstrip("/")
+    api_key = req.get("api_key", "")
+    if not base_url:
+        raise HTTPException(status_code=400, detail="base_url required")
+
+    url = f"{base_url}/models"
+    headers = {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(url, headers=headers)
+        resp.raise_for_status()
+        data = resp.json()
+        # OpenAI format: {data: [{id: "model-name", ...}, ...]}
+        models = []
+        for m in data.get("data", data if isinstance(data, list) else []):
+            model_id = m.get("id", "") if isinstance(m, dict) else str(m)
+            if model_id:
+                models.append(model_id)
+        models.sort()
+        return {"models": models, "count": len(models)}
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(status_code=502, detail=f"Endpoint returned {e.response.status_code}")
+    except httpx.RequestError as e:
+        raise HTTPException(status_code=502, detail=f"Connection failed: {e}")
+
+
+# --- Config API ---
+
+@app.get("/api/config")
+async def get_config():
+    return load_config()
+
+
+@app.post("/api/config")
+async def update_config(config: dict):
+    saved = save_config(config)
+    return saved
+
+
+@app.get("/api/data-directory")
+async def get_data_dir():
+    return {"path": get_data_directory()}
+
+
+@app.get("/api/user-fingerprints")
+async def list_user_fingerprints():
+    fp_dir = get_user_fingerprints_dir()
+    fingerprints = []
+    for f in sorted(fp_dir.glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            fingerprints.append({
+                "file": f.name,
+                "model_name": data.get("model_name", "unknown"),
+                "cells_count": len(data.get("cells", {})),
+                "total_samples": sum(data.get("sample_counts", {}).values()),
+            })
+        except (json.JSONDecodeError, IOError):
+            pass
+    return {"fingerprints": fingerprints, "directory": str(fp_dir)}
+
+
+@app.delete("/api/user-fingerprints/{filename}")
+async def delete_user_fingerprint(filename: str):
+    fp_dir = get_user_fingerprints_dir()
+    filepath = fp_dir / filename
+    if not filepath.exists():
+        raise HTTPException(status_code=404, detail="Fingerprint not found")
+    filepath.unlink()
+    return {"deleted": True}
+
+
+# ─── Health ──────────────────────────────────────────────────────────
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok", "version": "0.1.0"}

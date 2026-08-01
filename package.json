@@ -1,0 +1,12 @@
+{
+  "name": "modelseal-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/desktop"],
+  "scripts": {
+    "dev": "npm run dev --workspace=@modelseal/desktop",
+    "build": "npm run build --workspace=@modelseal/desktop",
+    "tauri:dev": "npm run tauri dev --workspace=@modelseal/desktop",
+    "tauri:build": "npm run tauri build --workspace=@modelseal/desktop"
+  }
+}
