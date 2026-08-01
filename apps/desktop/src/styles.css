@@ -72,30 +72,14 @@ code, .mono {
   min-height: 0;
 }
 .app > 
-/* Hamburger button */
-.hamburger {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  width: 28px;
-  height: 28px;
-  padding: 6px;
-  background: var(--paper);
-  border: var(--bw) solid var(--ink);
-  border-radius: var(--radius-sm);
-  box-shadow: 2px 2px 0 var(--ink);
-  cursor: pointer;
-  transition: box-shadow 0.1s, transform 0.1s;
-}
-.hamburger:hover { box-shadow: 3px 3px 0 var(--ink); }
-.hamburger:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.hamburger span {
-  display: block;
-  height: 2px;
-  width: 100%;
-  background: var(--ink);
-  border-radius: 1px;
+/* Sidebar toggle button */
+.sidebar-toggle {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.8462rem;
+  padding: 4px 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 header { grid-row: 1; }

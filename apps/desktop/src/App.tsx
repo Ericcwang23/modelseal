@@ -64,11 +64,11 @@ function App() {
     <div className="app">
       <header>
         <button
-          className="hamburger"
+          className="ghost sidebar-toggle"
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          title="Toggle audit panel"
+          title="Toggle results panel"
         >
-          <span></span><span></span><span></span>
+          Results
         </button>
         <div className="brand">
           <span className="seal-mark" />
