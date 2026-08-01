@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { FingerprintData, VerificationResultData, Theme, Endpoint } from './types'
+import type { FingerprintData, VerificationResultData, Theme, Endpoint, AuditSummary, AuditData } from './types'
 
 type AppState = {
   // Config — single endpoint fields (for backward compat, derived from selected endpoint)
@@ -33,6 +33,14 @@ type AppState = {
   verification: VerificationResultData | null
   setFingerprint: (f: FingerprintData | null) => void
   setVerification: (v: VerificationResultData | null) => void
+
+  // Audit management
+  audits: AuditSummary[]
+  selectedAuditId: string | null
+  selectedAudit: AuditData | null
+  setAudits: (a: AuditSummary[]) => void
+  setSelectedAuditId: (id: string | null) => void
+  setSelectedAudit: (a: AuditData | null) => void
 
   // Theme
   theme: Theme | null
@@ -91,6 +99,14 @@ export const useStore = create<AppState>((set, get) => ({
   verification: null,
   setFingerprint: (f) => set({ fingerprint: f }),
   setVerification: (v) => set({ verification: v }),
+
+  // Audit management
+  audits: [],
+  selectedAuditId: null,
+  selectedAudit: null,
+  setAudits: (a) => set({ audits: a }),
+  setSelectedAuditId: (id) => set({ selectedAuditId: id }),
+  setSelectedAudit: (a) => set({ selectedAudit: a }),
 
   theme: null,
   setTheme: (t) => set({ theme: t }),

@@ -57,3 +57,34 @@ export interface Endpoint {
   base_url: string
   api_key: string
 }
+
+export interface AuditSummary {
+  audit_id: string
+  model_name: string
+  base_url: string
+  status: 'completed' | 'collecting' | 'partial'
+  samples_per_cell: number
+  collected_samples: number
+  total_expected: number
+  progress: number
+  verdict: string
+  jsd: number
+  matched_model: string
+  created_at: number
+  updated_at: number
+}
+
+export interface AuditData {
+  audit_id: string
+  model_name: string
+  base_url: string
+  status: string
+  samples_per_cell: number
+  collected_samples: number
+  total_expected: number
+  progress: number
+  fingerprint: FingerprintData
+  verification: VerificationResultData | null
+  created_at: number
+  updated_at: number
+}
