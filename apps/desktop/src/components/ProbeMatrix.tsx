@@ -1,5 +1,4 @@
 import { useStore } from '../store'
-import type { ProbeCellInfo } from '../types'
 
 const LANG_LABELS: Record<string, string> = {
   en: 'EN', ru: 'RU', zh: 'ZH', ar: 'AR',
@@ -18,7 +17,6 @@ const PROBE_LABELS: Record<string, string> = {
   coin_flip: 'Coin',
 }
 
-// Static cell layout for display (matches paper's 10x4 grid)
 const PROBE_ORDER = [
   'random_number_100', 'random_number_10', 'favorite_number',
   'random_letter', 'random_word', 'random_color',
@@ -35,13 +33,11 @@ export function ProbeMatrix() {
 
     const dist = fingerprint.cells[cellId]
     const count = fingerprint.sample_counts[cellId] || 0
-    if (!dist || count === 0) return { count: 0, topAnswer: '', dist: {} }
+    if (!dist || count === 0) return { count: 0, top3: [] as [string, number][], status: 'empty' }
 
-    // Find top answer
     const sorted = Object.entries(dist).sort((a, b) => b[1] - a[1])
-    const topAnswer = sorted[0] ? sorted[0][0] : ''
+    const top3 = sorted.slice(0, 3)
 
-    // Check JSD status if verification exists
     let status = 'done'
     if (verification && verification.jsd_per_cell[cellId] !== undefined) {
       const jsd = verification.jsd_per_cell[cellId]
@@ -49,51 +45,54 @@ export function ProbeMatrix() {
       else status = 'mismatch'
     }
 
-    return { count, topAnswer, dist, status }
+    return { count, top3, status }
   }
 
   return (
-    <div className="card">
+    <div className="card probe-matrix-card">
       <div className="card-title">
         <span>Probe Matrix</span>
         <span className="muted" style={{ fontWeight: 400 }}>
-          {fingerprint ? `${Object.values(fingerprint.sample_counts).reduce((a, b) => a + b, 0)} samples` : '10 tasks x 4 languages = 40 cells'}
+          {fingerprint ? `${Object.values(fingerprint.sample_counts).reduce((a, b) => a + b, 0)} samples` : '10 tasks × 4 languages = 40 cells'}
         </span>
       </div>
 
-      <div className="probe-matrix">
+      <div className="probe-matrix-grid">
         {/* Header row */}
-        <div className="header-cell"></div>
+        <div className="pm-corner"></div>
         {LANG_ORDER.map(lang => (
-          <div key={lang} className="header-cell">{LANG_LABELS[lang]}</div>
+          <div key={lang} className={`pm-header pm-lang-${lang}`}>{LANG_LABELS[lang]}</div>
         ))}
 
         {/* Data rows */}
         {PROBE_ORDER.map(probe => (
-          <>
-            <div key={`label-${probe}`} className="label-cell">{PROBE_LABELS[probe]}</div>
+          <div key={`row-${probe}`} className="pm-row">
+            <div className="pm-label">{PROBE_LABELS[probe]}</div>
             {LANG_ORDER.map(lang => {
               const data = getCellData(probe, lang)
+              if (!data || data.count === 0) {
+                return (
+                  <div key={`${probe}_${lang}`} className="pm-cell empty">
+                    <span className="pm-dash">—</span>
+                  </div>
+                )
+              }
               return (
                 <div
                   key={`${probe}_${lang}`}
-                  className={`data-cell ${data ? data.status : ''}`}
-                  title={data && data.topAnswer ? `Top: ${data.topAnswer} (${data.count} samples)` : ''}
+                  className={`pm-cell ${data.status}`}
+                  title={`n=${data.count} • ${data.top3.map(([k,v]) => `${k}:${(v*100).toFixed(0)}%`).join('  ')}`}
                 >
-                  {data ? (
-                    <>
-                      <span className="count">{data.count}</span>
-                      {data.topAnswer && (
-                        <span className="top-answer">{data.topAnswer.slice(0, 8)}</span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="muted">-</span>
-                  )}
+                  {data.top3.map(([answer, prob], i) => (
+                    <div key={i} className="pm-answer-row">
+                      <span className="pm-answer">{answer.length > 12 ? answer.slice(0, 10) + '…' : answer}</span>
+                      <span className="pm-prob">{(prob * 100).toFixed(0)}%</span>
+                    </div>
+                  ))}
                 </div>
               )
             })}
-          </>
+          </div>
         ))}
       </div>
 

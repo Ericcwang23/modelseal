@@ -71,7 +71,34 @@ code, .mono {
   height: 100vh;
   min-height: 0;
 }
-.app > header { grid-row: 1; }
+.app > 
+/* Hamburger button */
+.hamburger {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  background: var(--paper);
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+  transition: box-shadow 0.1s, transform 0.1s;
+}
+.hamburger:hover { box-shadow: 3px 3px 0 var(--ink); }
+.hamburger:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.hamburger span {
+  display: block;
+  height: 2px;
+  width: 100%;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+header { grid-row: 1; }
 .app > .config-bar { grid-row: 2; }
 .app > main { grid-row: 3; min-height: 0; }
 .app > footer { grid-row: 4; }
@@ -310,61 +337,109 @@ main {
 }
 
 /* ── Probe Matrix — no nested shadows ──────────────────────────────── */
-.probe-matrix {
-  display: grid;
-  grid-template-columns: auto repeat(4, 1fr);
-  gap: 3px;
-  font-size: 0.8462rem;
+/* ── Probe Matrix ───────────────────────────────────────────────────── */
+
+.probe-matrix-card {
+  flex: 1;
+  overflow: auto;
 }
-.probe-matrix .header-cell {
+.probe-matrix-grid {
+  display: grid;
+  grid-template-columns: 70px repeat(4, 1fr);
+  gap: 3px;
+  font-size: 11px;
+}
+.pm-corner { width: 70px; }
+.pm-header {
   font-family: var(--font-mono);
   font-weight: 700;
   color: var(--ink-3);
   text-align: center;
   padding: 4px;
-  font-size: 0.7692rem;
+  font-size: 10px;
   text-transform: uppercase;
+  border-bottom: var(--bw) solid var(--ink);
 }
-.probe-matrix .label-cell {
+.pm-label {
   font-family: var(--font-mono);
   font-weight: 600;
   color: var(--ink-2);
-  padding: 4px 8px 4px 0;
+  font-size: 10px;
   text-align: right;
-  font-size: 0.7692rem;
+  padding: 6px 6px 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
-.probe-matrix .data-cell {
+.pm-row {
+  display: contents;
+}
+.pm-cell {
   background: var(--paper-2);
   border: 1.5px solid var(--ink);
-  border-radius: 4px;
-  padding: 6px 4px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.7692rem;
-  transition: background .1s;
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.1s, box-shadow 0.1s;
 }
-.probe-matrix .data-cell:hover {
-  background: var(--gold-3);
+.pm-cell:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 var(--ink);
+  z-index: 1;
 }
-.probe-matrix .data-cell.done {
+.pm-cell.empty {
+  background: var(--bg);
+  opacity: 0.4;
+}
+.pm-cell.match {
+  background: rgba(0, 217, 255, 0.08);
+  border-color: var(--seal);
+}
+.pm-cell.mismatch {
+  background: rgba(231, 76, 60, 0.08);
+  border-color: #e74c3c;
+}
+.pm-cell.done {
   background: var(--card);
 }
-.probe-matrix .data-cell.match {
-  background: var(--seal-bg);
-}
-.probe-matrix .data-cell.mismatch {
-  background: #e8d0d8;
-}
-.probe-matrix .data-cell .count {
-  color: var(--seal);
-  font-weight: 800;
-  font-size: 0.8462rem;
-}
-.probe-matrix .data-cell .top-answer {
+.pm-dash {
   color: var(--ink-3);
-  font-size: 0.6923rem;
-  display: block;
-  margin-top: 2px;
+  text-align: center;
+  font-size: 14px;
+}
+.pm-answer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  line-height: 1.2;
+}
+.pm-answer {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100px;
+}
+.pm-prob {
+  font-size: 9px;
+  color: var(--ink-3);
+  font-weight: 400;
+  flex-shrink: 0;
+}
+.pm-answer-row:first-child .pm-answer {
+  color: var(--seal);
+  font-weight: 700;
+}
+.pm-answer-row:first-child .pm-prob {
+  color: var(--seal);
 }
 
 /* ── Verdict Display ───────────────────────────────────────────────── */

@@ -11,6 +11,7 @@ import { AuditList } from "./components/AuditList"
 function App() {
   const { setTheme } = useStore()
   const [showSettings, setShowSettings] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
 
   // Load theme on mount - inject CSS custom properties from the Python sidecar
   useEffect(() => {
@@ -62,6 +63,13 @@ function App() {
   return (
     <div className="app">
       <header>
+        <button
+          className="hamburger"
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          title="Toggle audit panel"
+        >
+          <span></span><span></span><span></span>
+        </button>
         <div className="brand">
           <span className="seal-mark" />
           <span>MODEL</span><span className="accent">SEAL</span>
@@ -74,7 +82,7 @@ function App() {
       <ConfigBar />
 
       <main>
-        <AuditList />
+        {sidebarOpen && <AuditList />}
         <div className="main-content">
           <ProbeMatrix />
           <ResultPanel />
