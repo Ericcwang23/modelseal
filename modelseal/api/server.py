@@ -97,6 +97,64 @@ def delete_session(sid: str):
         if path.exists():
             path.unlink()
 
+
+# ─── Audit management ────────────────────────────────────────────────
+
+def get_audits_dir() -> Path:
+    """Directory for completed/partial audit records."""
+    d = get_config_dir() / "audits"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+def audit_path(aid: str) -> Path:
+    return get_audits_dir() / f"{aid}.json"
+
+def save_audit(aid: str, audit: dict):
+    """Save or update an audit record."""
+    audit["updated_at"] = time.time()
+    path = audit_path(aid)
+    path.write_text(json.dumps(audit, indent=2, ensure_ascii=False), encoding="utf-8")
+
+def load_audit(aid: str) -> dict | None:
+    """Load a single audit record."""
+    path = audit_path(aid)
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return None
+
+def delete_audit(aid: str):
+    """Delete an audit and its associated session files."""
+    path = audit_path(aid)
+    if path.exists():
+        path.unlink()
+    # Also clean up any session files
+    delete_session(aid)
+
+def list_audits() -> list[dict]:
+    """List all audit records (summary only)."""
+    audits = []
+    for p in sorted(get_audits_dir().glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            audits.append({
+                "audit_id": data["audit_id"],
+                "model_name": data.get("model_name", ""),
+                "base_url": data.get("base_url", ""),
+                "status": data.get("status", "completed"),
+                "samples_per_cell": data.get("samples_per_cell", 0),
+                "collected_samples": data.get("collected_samples", 0),
+                "total_expected": data.get("total_expected", 0),
+                "progress": data.get("progress", 0),
+                "verdict": data.get("verification", {}).get("verdict", "") if data.get("verification") else "",
+                "jsd": data.get("verification", {}).get("jsd", 0) if data.get("verification") else 0,
+                "matched_model": data.get("verification", {}).get("matched_model", "") if data.get("verification") else "",
+                "created_at": data.get("created_at", 0),
+                "updated_at": data.get("updated_at", 0),
+            })
+        except (json.JSONDecodeError, KeyError, IOError):
+            pass
+    return audits
+
 logger = logging.getLogger("modelseal.api")
 
 app = FastAPI(title="ModelSeal API", version="0.1.0")
@@ -233,7 +291,36 @@ async def collect(req: CollectRequest):
     # Clean up session after successful completion
     delete_session(sid)
 
-    return fp.to_dict()
+    # Auto-verify against reference library
+    refs = _load_reference_fingerprints()
+    verification = verify_endpoint(
+        endpoint_fingerprint=fp,
+        reference_fingerprints=refs,
+        claimed_model=req.model_name,
+        threshold=0.15,
+    )
+    ver_dict = verification.to_dict()
+
+    # Save audit record
+    total_samples = sum(len(v) for v in results.values())
+    expected = req.samples_per_cell * 40
+    audit = {
+        "audit_id": sid,
+        "model_name": req.model_name,
+        "base_url": req.base_url,
+        "status": "completed",
+        "samples_per_cell": req.samples_per_cell,
+        "collected_samples": total_samples,
+        "total_expected": expected,
+        "progress": round(total_samples / expected * 100, 1) if expected else 0,
+        "fingerprint": fp.to_dict(),
+        "verification": ver_dict,
+        "created_at": time.time(),
+        "updated_at": time.time(),
+    }
+    save_audit(sid, audit)
+
+    return {**fp.to_dict(), "verification": ver_dict, "audit_id": sid}
 
 
 @app.get("/api/sessions")
@@ -269,6 +356,94 @@ async def remove_session(sid: str):
     """Delete a collection session."""
     delete_session(sid)
     return {"status": "ok"}
+
+
+# ─── Audit API ───────────────────────────────────────────────────────
+
+@app.get("/api/audits")
+async def list_audits_endpoint():
+    """List all audit records (summaries)."""
+    return {"audits": list_audits()}
+
+@app.get("/api/audits/{aid}")
+async def get_audit(aid: str):
+    """Get full audit record including fingerprint and verification."""
+    audit = load_audit(aid)
+    if not audit:
+        raise HTTPException(status_code=404, detail="Audit not found")
+    return audit
+
+@app.delete("/api/audits/{aid}")
+async def delete_audit_endpoint(aid: str):
+    """Delete an audit and its session files."""
+    delete_audit(aid)
+    return {"status": "ok"}
+
+
+@app.post("/api/audits/{aid}/resume")
+async def resume_audit(aid: str, req: CollectRequest):
+    """Resume an incomplete audit collection."""
+    audit = load_audit(aid)
+    if not audit:
+        raise HTTPException(status_code=404, detail="Audit not found")
+
+    existing_results = load_session_results(aid)
+    if not existing_results:
+        raise HTTPException(status_code=400, detail="No session data to resume")
+
+    config = CollectionConfig(
+        base_url=req.base_url or audit.get("base_url", ""),
+        api_key=req.api_key,
+        model_name=audit.get("model_name", req.model_name),
+        samples_per_cell=audit.get("samples_per_cell", req.samples_per_cell),
+        temperature=req.temperature,
+        max_tokens=req.max_tokens,
+        max_concurrent=req.max_concurrent,
+        max_retries=req.max_retries,
+        retry_base_delay=req.retry_base_delay,
+    )
+
+    save_session_meta(aid, {
+        "base_url": config.base_url,
+        "model_name": config.model_name,
+        "samples_per_cell": config.samples_per_cell,
+        "temperature": config.temperature,
+        "max_tokens": config.max_tokens,
+        "max_concurrent": config.max_concurrent,
+        "started_at": time.time(),
+    })
+
+    def on_sample(sample_idx, result):
+        append_session_result(aid, result)
+
+    results = await collect_fingerprint(config, on_sample=on_sample, existing_results=existing_results)
+    fp = build_fingerprint(config.model_name, results)
+
+    delete_session(aid)
+
+    refs = _load_reference_fingerprints()
+    verification = verify_endpoint(
+        endpoint_fingerprint=fp,
+        reference_fingerprints=refs,
+        claimed_model=config.model_name,
+        threshold=0.15,
+    )
+    ver_dict = verification.to_dict()
+
+    total_samples = sum(len(v) for v in results.values())
+    expected = config.samples_per_cell * 40
+    audit.update({
+        "status": "completed",
+        "collected_samples": total_samples,
+        "total_expected": expected,
+        "progress": round(total_samples / expected * 100, 1) if expected else 0,
+        "fingerprint": fp.to_dict(),
+        "verification": ver_dict,
+        "updated_at": time.time(),
+    })
+    save_audit(aid, audit)
+
+    return {**fp.to_dict(), "verification": ver_dict, "audit_id": aid}
 
 
 # ─── Verification ────────────────────────────────────────────────────
