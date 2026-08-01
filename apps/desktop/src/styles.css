@@ -805,3 +805,18 @@ main {
   flex: 1;
   overflow: hidden;
 }
+
+button.primary.muted-btn {
+  background: var(--card);
+  color: var(--ink-3);
+  border-color: var(--ink-3);
+  box-shadow: var(--shadow-sm);
+}
+button.primary.muted-btn:hover:not(:disabled) {
+  background: var(--seal-bg);
+  color: var(--ink-2);
+}
+button.primary.muted-btn:disabled {
+  background: var(--card);
+  color: var(--ink-3);
+}

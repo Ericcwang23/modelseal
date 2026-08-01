@@ -341,7 +341,7 @@ export function ConfigBar() {
       </div>
 
       {/* Run button */}
-      <button className="primary" onClick={handleRun} disabled={isCollecting}>
+      <button className="primary muted-btn" onClick={handleRun} disabled={isCollecting}>
         {isCollecting ? `Running... ${pct}%` : 'Run Audit'}
       </button>
 
