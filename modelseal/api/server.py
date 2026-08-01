@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -322,6 +323,129 @@ async def collect(req: CollectRequest):
 
     return {**fp.to_dict(), "verification": ver_dict, "audit_id": sid}
 
+
+@app.post("/api/collect/stream")
+async def collect_stream(req: CollectRequest):
+    """Stream collection progress via SSE — one event per completed sample.
+
+    Each SSE event contains a JSON payload with:
+      - type: 'sample' | 'done' | 'error'
+      - cell_id, sample_idx, raw_answer, normalized_answer (for 'sample')
+      - fingerprint: partial fingerprint dict (for 'sample')
+      - verification: full verification result (for 'done')
+    """
+    sid = session_id(req.base_url, req.model_name, req.samples_per_cell)
+
+    existing_results = None
+    if req.resume:
+        existing_results = load_session_results(sid)
+
+    config = CollectionConfig(
+        base_url=req.base_url,
+        api_key=req.api_key,
+        model_name=req.model_name,
+        samples_per_cell=req.samples_per_cell,
+        temperature=req.temperature,
+        max_tokens=req.max_tokens,
+        max_concurrent=req.max_concurrent,
+        max_retries=req.max_retries,
+        retry_base_delay=req.retry_base_delay,
+    )
+
+    save_session_meta(sid, {
+        "base_url": req.base_url,
+        "model_name": req.model_name,
+        "samples_per_cell": req.samples_per_cell,
+        "temperature": req.temperature,
+        "max_tokens": req.max_tokens,
+        "max_concurrent": req.max_concurrent,
+        "started_at": time.time(),
+    })
+
+    async def event_stream():
+        from collections import defaultdict
+        import asyncio as _asyncio
+        results: dict[str, list] = {c.cell_id: [] for c in get_all_cells()}
+        if existing_results:
+            for cell_id, prior in existing_results.items():
+                if cell_id in results:
+                    results[cell_id] = list(prior)
+
+        queue: _asyncio.Queue = _asyncio.Queue()
+
+        def on_sample(sample_idx, result):
+            append_session_result(sid, result)
+            # Build partial fingerprint
+            results[result.cell_id].append(result)
+            fp = build_fingerprint(req.model_name, results)
+            payload = {
+                "type": "sample",
+                "cell_id": result.cell_id,
+                "sample_idx": result.sample_idx,
+                "raw_answer": result.raw_answer,
+                "normalized_answer": result.normalized_answer,
+                "fingerprint": fp.to_dict(),
+                "completed": sum(len(v) for v in results.values()),
+                "total": req.samples_per_cell * 40,
+            }
+            queue.put_nowait(payload)
+
+        async def run_collection():
+            try:
+                await collect_fingerprint(
+                    config, on_sample=on_sample, existing_results=existing_results
+                )
+                queue.put_nowait({"type": "done"})
+            except Exception as e:
+                queue.put_nowait({"type": "error", "message": str(e)})
+
+        task = _asyncio.create_task(run_collection())
+
+        while True:
+            payload = await queue.get()
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            if payload["type"] in ("done", "error"):
+                break
+
+        await task
+
+        if payload["type"] == "done":
+            fp = build_fingerprint(req.model_name, results)
+            delete_session(sid)
+            refs = _load_reference_fingerprints()
+            verification = verify_endpoint(
+                endpoint_fingerprint=fp,
+                reference_fingerprints=refs,
+                claimed_model=req.model_name,
+                threshold=0.15,
+            )
+            ver_dict = verification.to_dict()
+            total_samples = sum(len(v) for v in results.values())
+            expected = req.samples_per_cell * 40
+            audit = {
+                "audit_id": sid,
+                "model_name": req.model_name,
+                "base_url": req.base_url,
+                "status": "completed",
+                "samples_per_cell": req.samples_per_cell,
+                "collected_samples": total_samples,
+                "total_expected": expected,
+                "progress": round(total_samples / expected * 100, 1) if expected else 0,
+                "fingerprint": fp.to_dict(),
+                "verification": ver_dict,
+                "created_at": time.time(),
+                "updated_at": time.time(),
+            }
+            save_audit(sid, audit)
+            final_payload = {
+                "type": "done",
+                "fingerprint": fp.to_dict(),
+                "verification": ver_dict,
+                "audit_id": sid,
+            }
+            yield f"data: {json.dumps(final_payload, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 @app.get("/api/sessions")
 async def list_sessions():
