@@ -97,8 +97,16 @@ export function ProbeMatrix() {
       </div>
 
       {isCollecting && (
-        <div className="muted" style={{ marginTop: '10px', fontSize: '0.8462rem' }}>
-          Collecting samples...
+        <div className="collect-log">
+          {collectLog.length === 0 ? (
+            <div className="muted" style={{ fontSize: '0.8462rem' }}>Collecting samples...</div>
+          ) : (
+            <div className="log-entries">
+              {collectLog.slice(-12).map((entry, i) => (
+                <div key={i} className="log-entry">{entry}</div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

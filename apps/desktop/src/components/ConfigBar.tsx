@@ -170,6 +170,8 @@ export function ConfigBar() {
     setFingerprint(null)
     setVerification(null)
     setProgress(0, samplesPerCell * 40)
+    clearLog()
+    addLogEntry(`Starting collection: ${modelName} (${samplesPerCell} samples/cell)`)
 
     // Save config
     fetch(`${API_BASE}/api/config`, {
@@ -183,28 +185,57 @@ export function ConfigBar() {
     })
 
     try {
-      const fp = await collectFingerprint({
-        base_url: baseUrl,
-        api_key: apiKey,
-        model_name: modelName,
-        samples_per_cell: samplesPerCell,
-        temperature: collectParams.temperature,
-        max_concurrent: collectParams.max_concurrent,
-        max_retries: collectParams.max_retries,
-        retry_base_delay: collectParams.retry_base_delay,
+      // SSE streaming collection
+      const resp = await fetch(`${API_BASE}/api/collect/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base_url: baseUrl,
+          api_key: apiKey,
+          model_name: modelName,
+          samples_per_cell: samplesPerCell,
+          temperature: collectParams.temperature,
+          max_concurrent: collectParams.max_concurrent,
+          max_retries: collectParams.max_retries,
+          retry_base_delay: collectParams.retry_base_delay,
+        }),
       })
-      setFingerprint(fp)
 
-      const result = await verifyFingerprint({
-        endpoint_fingerprint: fp,
-        claimed_model: modelName,
-        threshold: collectParams.threshold,
-      })
-      setVerification(result)
+      if (!resp.ok) throw new Error(`Stream failed: ${resp.statusText}`)
+      const reader = resp.body!.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue
+          const payload = JSON.parse(line.slice(6))
+          if (payload.type === 'sample') {
+            setFingerprint(payload.fingerprint)
+            setProgress(payload.completed, payload.total)
+            addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: "${payload.normalized_answer}"`)
+          } else if (payload.type === 'done') {
+            if (payload.fingerprint) setFingerprint(payload.fingerprint)
+            if (payload.verification) setVerification(payload.verification)
+            addLogEntry(`Collection complete. Audit saved.`)
+          } else if (payload.type === 'error') {
+            addLogEntry(`ERROR: ${payload.message}`)
+            throw new Error(payload.message || 'Collection error')
+          }
+        }
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Collection failed')
+      const msg = e instanceof Error ? e.message : 'Collection failed'
+      setError(msg)
+      addLogEntry(`ERROR: ${msg}`)
     } finally {
       setCollecting(false)
+      listAudits().then(data => useStore.getState().setAudits(data.audits || [])).catch(() => {})
     }
   }
 
