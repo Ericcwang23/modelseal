@@ -21,6 +21,7 @@ export async function collectFingerprint(req: {
   max_concurrent?: number
   max_retries?: number
   retry_base_delay?: number
+  resume?: boolean
 }): Promise<FingerprintData> {
   const resp = await fetch(`${API_BASE}/api/collect`, {
     method: 'POST',
@@ -73,4 +74,26 @@ export async function fetchModels(req: {
     throw new Error(err.detail || `Fetch models failed: ${resp.statusText}`)
   }
   return resp.json()
+}
+
+export async function listSessions(): Promise<{
+  sessions: {
+    session_id: string
+    model_name: string
+    base_url: string
+    samples_per_cell: number
+    collected_samples: number
+    collected_cells: number
+    expected_total: number
+    progress: number
+    started_at: number
+  }[]
+}> {
+  const resp = await fetch(`${API_BASE}/api/sessions`)
+  return resp.json()
+}
+
+export async function deleteSession(sid: string): Promise<boolean> {
+  const resp = await fetch(`${API_BASE}/api/sessions/${sid}`, { method: 'DELETE' })
+  return resp.ok
 }

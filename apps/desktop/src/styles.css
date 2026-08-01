@@ -627,3 +627,28 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
   border: none;
 }
+
+/* Resume banner */
+.cb-resume-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  background: var(--seal);
+  color: var(--paper);
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+}
+.cb-resume-text { flex: 1; }
+.cb-resume-banner .small-btn {
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 10px;
+}
+.cb-resume-banner .small-btn.ghost {
+  background: transparent;
+  color: var(--paper);
+  border-color: var(--paper);
+}

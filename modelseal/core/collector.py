@@ -1,6 +1,7 @@
 """Probe collector: send prompts to an LLM endpoint and collect single-token answers.
 
 Supports any OpenAI-compatible API (base_url + api_key + model_name).
+Supports resume: continue a partially-completed collection from existing results.
 """
 
 import asyncio
@@ -28,6 +29,7 @@ class ProbeResult:
     cell_id: str
     probe_type: str
     language: str
+    sample_idx: int
     raw_answer: str
     normalized_answer: Optional[str]
     timestamp: float
@@ -43,9 +45,9 @@ class CollectionConfig:
     temperature: float = DEFAULT_TEMPERATURE
     max_tokens: int = DEFAULT_MAX_TOKENS
     timeout: float = 30.0
-    max_concurrent: int = 5  # concurrent requests
-    max_retries: int = 3     # retries on 429 / transient errors
-    retry_base_delay: float = 1.0  # base delay in seconds for exponential backoff
+    max_concurrent: int = 3
+    max_retries: int = 3
+    retry_base_delay: float = 1.0
 
 
 @dataclass
@@ -88,7 +90,6 @@ async def send_single_probe(
         try:
             resp = await client.post(url, json=payload, headers=headers, timeout=config.timeout)
 
-            # Retry on 429 or 5xx
             if resp.status_code == 429 or resp.status_code >= 500:
                 retry_after = resp.headers.get("retry-after")
                 if retry_after:
@@ -126,27 +127,77 @@ async def send_single_probe(
     return "", None
 
 
+def _build_existing_index(
+    existing: dict[str, list[ProbeResult]],
+) -> dict[str, set[int]]:
+    """Build a set of already-collected sample indices per cell."""
+    idx: dict[str, set[int]] = {}
+    for cell_id, results in existing.items():
+        idx[cell_id] = {r.sample_idx for r in results}
+    return idx
+
+
 async def collect_fingerprint(
     config: CollectionConfig,
     cells: Optional[list[ProbeCell]] = None,
     on_progress: Optional[callable] = None,
+    on_sample: Optional[callable] = None,
+    existing_results: Optional[dict[str, list[ProbeResult]]] = None,
 ) -> dict[str, list[ProbeResult]]:
     """Collect a full fingerprint from an LLM endpoint.
+
+    Params:
+        existing_results: prior partial results (list of ProbeResult per cell_id).
+            If provided, skip already-collected (cell_id, sample_idx) pairs and
+            only collect the remaining samples. The returned dict includes both
+            prior and new results.
+        on_sample: callback(sample_idx, ProbeResult) invoked after each completed
+            probe (new or existing). Use for incremental persistence.
 
     Returns dict of {cell_id: [ProbeResult, ...]}.
     """
     if cells is None:
         cells = get_all_cells()
 
-    total = len(cells) * config.samples_per_cell
+    # Initialize results with existing data
+    results: dict[str, list[ProbeResult]] = {c.cell_id: [] for c in cells}
+    if existing_results:
+        for cell_id, prior in existing_results.items():
+            if cell_id in results:
+                results[cell_id] = list(prior)
+
+    existing_idx = _build_existing_index(results)
+
+    # Count remaining work
+    remaining = 0
+    for cell in cells:
+        done = len(existing_idx.get(cell.cell_id, set()))
+        remaining += max(0, config.samples_per_cell - done)
+
+    total = remaining + sum(len(v) for v in results.values())
     progress = CollectionProgress(total=total)
+    progress.completed = sum(1 for v in results.values() for r in v if r.raw_answer)
+    progress.failed = sum(1 for v in results.values() for r in v if not r.raw_answer)
     start_time = time.time()
 
-    results: dict[str, list[ProbeResult]] = {c.cell_id: [] for c in cells}
+    logger.info(
+        "Collection: %d existing samples, %d remaining to collect",
+        sum(len(v) for v in results.values()),
+        remaining,
+    )
+
+    if remaining == 0:
+        logger.info("Collection already complete, nothing to do.")
+        return results
+
     semaphore = asyncio.Semaphore(config.max_concurrent)
 
     async with httpx.AsyncClient() as client:
         async def run_sample(cell: ProbeCell, sample_idx: int):
+            # Skip if already collected
+            if sample_idx in existing_idx.get(cell.cell_id, set()):
+                return
+
             async with semaphore:
                 progress.current_cell = cell.cell_id
                 raw, normalized = await send_single_probe(client, config, cell)
@@ -154,6 +205,7 @@ async def collect_fingerprint(
                     cell_id=cell.cell_id,
                     probe_type=cell.probe_type.value,
                     language=cell.language.value,
+                    sample_idx=sample_idx,
                     raw_answer=raw,
                     normalized_answer=normalized,
                     timestamp=time.time(),
@@ -166,6 +218,8 @@ async def collect_fingerprint(
                 progress.elapsed_seconds = time.time() - start_time
                 if on_progress:
                     on_progress(progress)
+                if on_sample:
+                    on_sample(sample_idx, result)
 
         tasks = []
         for cell in cells:
@@ -181,6 +235,7 @@ def collect_fingerprint_sync(
     config: CollectionConfig,
     cells: Optional[list[ProbeCell]] = None,
     on_progress: Optional[callable] = None,
+    existing_results: Optional[dict[str, list[ProbeResult]]] = None,
 ) -> dict[str, list[ProbeResult]]:
     """Synchronous wrapper for collect_fingerprint."""
-    return asyncio.run(collect_fingerprint(config, cells, on_progress))
+    return asyncio.run(collect_fingerprint(config, cells, on_progress, existing_results=existing_results))

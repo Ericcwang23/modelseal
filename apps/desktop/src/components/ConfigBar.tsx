@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useStore } from '../store'
-import { collectFingerprint, verifyFingerprint, fetchModels } from '../api'
+import { collectFingerprint, verifyFingerprint, fetchModels, listSessions, deleteSession } from '../api'
 import type { Endpoint } from '../types'
 
 const API_BASE = 'http://127.0.0.1:8765'
@@ -26,6 +26,12 @@ export function ConfigBar() {
     retry_base_delay: 1.0,
     threshold: 0.15,
   })
+  const [pendingSession, setPendingSession] = useState<{
+    session_id: string
+    model_name: string
+    samples_per_cell: number
+    progress: number
+  } | null>(null)
 
   // Load saved config on mount
   useEffect(() => {
@@ -49,6 +55,19 @@ export function ConfigBar() {
         retry_base_delay: cfg.retry_base_delay ?? 1.0,
         threshold: cfg.threshold ?? 0.15,
       })
+    }).catch(() => {})
+
+    // Check for incomplete sessions
+    listSessions().then(data => {
+      if (data.sessions && data.sessions.length > 0) {
+        const s = data.sessions[0]
+        setPendingSession({
+          session_id: s.session_id,
+          model_name: s.model_name,
+          samples_per_cell: s.samples_per_cell,
+          progress: s.progress,
+        })
+      }
     }).catch(() => {})
   }, [])
 
@@ -91,6 +110,51 @@ export function ConfigBar() {
       setError(e instanceof Error ? e.message : 'Fetch models failed')
     } finally {
       setFetchingModels(false)
+    }
+  }
+
+  const handleResume = async () => {
+    if (!pendingSession) return
+    setError('')
+    setCollecting(true)
+    setFingerprint(null)
+    setVerification(null)
+    setConfig({
+      modelName: pendingSession.model_name,
+      samplesPerCell: pendingSession.samples_per_cell,
+    })
+    setProgress(0, pendingSession.samples_per_cell * 40)
+    try {
+      const fp = await collectFingerprint({
+        base_url: baseUrl,
+        api_key: apiKey,
+        model_name: pendingSession.model_name,
+        samples_per_cell: pendingSession.samples_per_cell,
+        temperature: collectParams.temperature,
+        max_concurrent: collectParams.max_concurrent,
+        max_retries: collectParams.max_retries,
+        retry_base_delay: collectParams.retry_base_delay,
+        resume: true,
+      })
+      setFingerprint(fp)
+      const result = await verifyFingerprint({
+        endpoint_fingerprint: fp,
+        claimed_model: pendingSession.model_name,
+        threshold: collectParams.threshold,
+      })
+      setVerification(result)
+      setPendingSession(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Resume failed')
+    } finally {
+      setCollecting(false)
+    }
+  }
+
+  const handleDismissSession = async () => {
+    if (pendingSession) {
+      await deleteSession(pendingSession.session_id)
+      setPendingSession(null)
     }
   }
 
@@ -156,6 +220,16 @@ export function ConfigBar() {
 
   return (
     <div className="config-bar">
+      {/* Resume banner for interrupted sessions */}
+      {pendingSession && !isCollecting && (
+        <div className="cb-resume-banner">
+          <span className="cb-resume-text">
+            Incomplete session found: <strong>{pendingSession.model_name}</strong> ({pendingSession.progress}% done)
+          </span>
+          <button className="small-btn" onClick={handleResume}>Resume</button>
+          <button className="small-btn ghost" onClick={handleDismissSession}>Discard</button>
+        </div>
+      )}
       {/* Endpoint selector */}
       <div className="cb-group">
         <label className="cb-label">Endpoint</label>

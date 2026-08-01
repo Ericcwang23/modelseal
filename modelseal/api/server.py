@@ -6,6 +6,8 @@ Handles: theme delivery, fingerprint collection, verification, reference library
 
 import json
 import os
+import time
+import logging
 from pathlib import Path
 from typing import Optional
 
@@ -18,6 +20,84 @@ from ..core.collector import CollectionConfig, collect_fingerprint
 from ..core.fingerprint import Fingerprint, build_fingerprint, compare_fingerprints
 from ..core.verify import verify_endpoint, VerificationResult, Verdict
 from .config import load_config, save_config, get_config_dir, get_user_fingerprints_dir, get_data_directory
+
+# ─── Session management ─────────────────────────────────────────────
+import hashlib
+from ..core.collector import ProbeResult
+
+def get_sessions_dir() -> Path:
+    """Get the directory for collection sessions."""
+    d = get_config_dir() / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+def session_id(base_url: str, model_name: str, samples_per_cell: int) -> str:
+    """Generate a stable session ID from endpoint + model + samples."""
+    raw = f"{base_url}|{model_name}|{samples_per_cell}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+def session_path(sid: str) -> Path:
+    return get_sessions_dir() / f"{sid}.jsonl"
+
+def session_meta_path(sid: str) -> Path:
+    return get_sessions_dir() / f"{sid}.meta.json"
+
+def save_session_meta(sid: str, meta: dict):
+    """Save session metadata (config, timestamps)."""
+    path = session_meta_path(sid)
+    path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+def load_session_meta(sid: str) -> dict | None:
+    """Load session metadata."""
+    path = session_meta_path(sid)
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return None
+
+def append_session_result(sid: str, result: ProbeResult):
+    """Append a single ProbeResult to the session JSONL file."""
+    path = session_path(sid)
+    line = json.dumps({
+        "cell_id": result.cell_id,
+        "probe_type": result.probe_type,
+        "language": result.language,
+        "sample_idx": result.sample_idx,
+        "raw_answer": result.raw_answer,
+        "normalized_answer": result.normalized_answer,
+        "timestamp": result.timestamp,
+    }, ensure_ascii=False)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+def load_session_results(sid: str) -> dict[str, list[ProbeResult]]:
+    """Load all existing results from a session JSONL file."""
+    path = session_path(sid)
+    if not path.exists():
+        return {}
+    results: dict[str, list[ProbeResult]] = {}
+    for line in path.read_text(encoding="utf-8").strip().split("\n"):
+        if not line:
+            continue
+        d = json.loads(line)
+        r = ProbeResult(
+            cell_id=d["cell_id"],
+            probe_type=d["probe_type"],
+            language=d["language"],
+            sample_idx=d["sample_idx"],
+            raw_answer=d["raw_answer"],
+            normalized_answer=d.get("normalized_answer"),
+            timestamp=d.get("timestamp", 0),
+        )
+        results.setdefault(d["cell_id"], []).append(r)
+    return results
+
+def delete_session(sid: str):
+    """Delete a session's JSONL and meta files."""
+    for path in [session_path(sid), session_meta_path(sid)]:
+        if path.exists():
+            path.unlink()
+
+logger = logging.getLogger("modelseal.api")
 
 app = FastAPI(title="ModelSeal API", version="0.1.0")
 
@@ -98,11 +178,28 @@ class CollectRequest(BaseModel):
     max_concurrent: int = 3
     max_retries: int = 3
     retry_base_delay: float = 1.0
+    resume: bool = False
 
 
 @app.post("/api/collect")
 async def collect(req: CollectRequest):
-    """Collect a fingerprint from an LLM endpoint."""
+    """Collect a fingerprint from an LLM endpoint.
+
+    If resume=True and a prior session exists for the same
+    (base_url, model_name, samples_per_cell), continue from where it left off.
+    """
+    sid = session_id(req.base_url, req.model_name, req.samples_per_cell)
+
+    # Load existing results if resuming
+    existing_results = None
+    if req.resume:
+        existing_results = load_session_results(sid)
+        if existing_results:
+            total_existing = sum(len(v) for v in existing_results.values())
+            logger.info("Resuming session %s with %d existing samples", sid, total_existing)
+        else:
+            logger.info("Resume requested but no existing session %s, starting fresh", sid)
+
     config = CollectionConfig(
         base_url=req.base_url,
         api_key=req.api_key,
@@ -115,10 +212,63 @@ async def collect(req: CollectRequest):
         retry_base_delay=req.retry_base_delay,
     )
 
-    results = await collect_fingerprint(config)
+    # Save session metadata
+    save_session_meta(sid, {
+        "base_url": req.base_url,
+        "model_name": req.model_name,
+        "samples_per_cell": req.samples_per_cell,
+        "temperature": req.temperature,
+        "max_tokens": req.max_tokens,
+        "max_concurrent": req.max_concurrent,
+        "started_at": time.time(),
+    })
+
+    # Collect, with incremental persistence
+    def on_sample(sample_idx, result):
+        append_session_result(sid, result)
+
+    results = await collect_fingerprint(config, on_sample=on_sample, existing_results=existing_results)
     fp = build_fingerprint(req.model_name, results)
 
+    # Clean up session after successful completion
+    delete_session(sid)
+
     return fp.to_dict()
+
+
+@app.get("/api/sessions")
+async def list_sessions():
+    """List all incomplete collection sessions."""
+    sessions = []
+    for meta_path in get_sessions_dir().glob("*.meta.json"):
+        sid = meta_path.stem
+        meta = load_session_meta(sid)
+        if not meta:
+            continue
+        # Count existing results
+        results = load_session_results(sid)
+        total_samples = sum(len(v) for v in results.values())
+        total_cells = len(results)
+        expected = meta.get("samples_per_cell", 30) * 40
+        sessions.append({
+            "session_id": sid,
+            "model_name": meta.get("model_name", ""),
+            "base_url": meta.get("base_url", ""),
+            "samples_per_cell": meta.get("samples_per_cell", 30),
+            "collected_samples": total_samples,
+            "collected_cells": total_cells,
+            "expected_total": expected,
+            "progress": round(total_samples / expected * 100, 1) if expected else 0,
+            "started_at": meta.get("started_at", 0),
+        })
+    return {"sessions": sessions}
+
+
+@app.delete("/api/sessions/{sid}")
+async def remove_session(sid: str):
+    """Delete a collection session."""
+    delete_session(sid)
+    return {"status": "ok"}
 
 
 # ─── Verification ────────────────────────────────────────────────────
