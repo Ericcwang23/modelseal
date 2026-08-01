@@ -1,4 +1,4 @@
-import type { Theme, ProbesResponse, FingerprintData, VerificationResultData } from "./types"
+import type { Theme, ProbesResponse, FingerprintData, VerificationResultData, AuditSummary, AuditData } from "./types"
 const API_BASE = 'http://127.0.0.1:8765'
 
 export async function fetchTheme(themeName?: string): Promise<Theme> {
@@ -96,4 +96,39 @@ export async function listSessions(): Promise<{
 export async function deleteSession(sid: string): Promise<boolean> {
   const resp = await fetch(`${API_BASE}/api/sessions/${sid}`, { method: 'DELETE' })
   return resp.ok
+}
+
+export async function listAudits(): Promise<{ audits: AuditSummary[] }> {
+  const resp = await fetch(`${API_BASE}/api/audits`)
+  return resp.json()
+}
+
+export async function getAudit(aid: string): Promise<AuditData> {
+  const resp = await fetch(`${API_BASE}/api/audits/${aid}`)
+  if (!resp.ok) throw new Error('Audit not found')
+  return resp.json()
+}
+
+export async function deleteAudit(aid: string): Promise<boolean> {
+  const resp = await fetch(`${API_BASE}/api/audits/${aid}`, { method: 'DELETE' })
+  return resp.ok
+}
+
+export async function resumeAudit(aid: string, req: {
+  base_url: string
+  api_key: string
+  model_name: string
+  samples_per_cell?: number
+  temperature?: number
+  max_concurrent?: number
+  max_retries?: number
+  retry_base_delay?: number
+}): Promise<FingerprintData & { verification: VerificationResultData; audit_id: string }> {
+  const resp = await fetch(`${API_BASE}/api/audits/${aid}/resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  })
+  if (!resp.ok) throw new Error('Resume failed')
+  return resp.json()
 }

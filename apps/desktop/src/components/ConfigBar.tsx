@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useStore } from '../store'
-import { collectFingerprint, verifyFingerprint, fetchModels, listSessions, deleteSession } from '../api'
+import { collectFingerprint, verifyFingerprint, fetchModels, listSessions, deleteSession, listAudits } from '../api'
 import type { Endpoint } from '../types'
 
 const API_BASE = 'http://127.0.0.1:8765'
@@ -144,6 +144,7 @@ export function ConfigBar() {
       })
       setVerification(result)
       setPendingSession(null)
+      listAudits().then(data => useStore.getState().setAudits(data.audits || [])).catch(() => {})
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Resume failed')
     } finally {

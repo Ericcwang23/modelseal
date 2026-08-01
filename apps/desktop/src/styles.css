@@ -652,3 +652,99 @@ input[type="range"]::-moz-range-thumb {
   color: var(--paper);
   border-color: var(--paper);
 }
+
+/* Audit list sidebar */
+.audit-list {
+  width: 220px;
+  min-width: 220px;
+  border-right: var(--bw) solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.audit-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: var(--bw) solid var(--ink);
+}
+.audit-items {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+.audit-item {
+  padding: 8px;
+  margin: 2px 0;
+  border: var(--bw) solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 11px;
+  transition: border-color 0.1s;
+}
+.audit-item:hover {
+  border-color: var(--ink);
+}
+.audit-item.active {
+  border-color: var(--ink);
+  background: var(--seal);
+  color: var(--paper);
+}
+.audit-item.active .muted { color: rgba(255,255,255,0.7); }
+.audit-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.audit-model {
+  font-weight: 700;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+.audit-del {
+  font-size: 14px;
+  padding: 0 4px;
+  line-height: 1;
+  opacity: 0.5;
+}
+.audit-del:hover { opacity: 1; }
+.audit-item-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 3px 0;
+}
+.audit-verdict {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-2);
+}
+.audit-verdict.match { background: var(--seal); color: var(--paper); }
+.audit-verdict.mismatch { background: #e74c3c; color: white; }
+.audit-verdict.inconclusive { background: var(--ink-2); color: var(--paper); }
+.audit-item-stats {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0;
+  font-size: 9px;
+}
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* main layout with sidebar */
+main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}

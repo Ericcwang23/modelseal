@@ -6,6 +6,7 @@ import { ProbeMatrix } from "./components/ProbeMatrix"
 import { ResultPanel } from "./components/ResultPanel"
 import { StatusBar } from "./components/StatusBar"
 import { Settings } from "./components/Settings"
+import { AuditList } from "./components/AuditList"
 
 function App() {
   const { setTheme } = useStore()
@@ -73,8 +74,11 @@ function App() {
       <ConfigBar />
 
       <main>
-        <ProbeMatrix />
-        <ResultPanel />
+        <AuditList />
+        <div className="main-content">
+          <ProbeMatrix />
+          <ResultPanel />
+        </div>
       </main>
 
       <StatusBar />
