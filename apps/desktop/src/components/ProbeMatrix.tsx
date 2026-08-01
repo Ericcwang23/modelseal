@@ -97,7 +97,7 @@ export function ProbeMatrix() {
       </div>
 
       {isCollecting && (
-        <div className="muted" style={{ marginTop: '10px', fontSize: '11px' }}>
+        <div className="muted" style={{ marginTop: '10px', fontSize: '0.8462rem' }}>
           Collecting samples...
         </div>
       )}

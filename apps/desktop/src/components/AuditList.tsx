@@ -57,14 +57,14 @@ export function AuditList() {
   return (
     <div className="audit-list">
       <div className="audit-list-header">
-        <span className="mono" style={{ fontWeight: 800, fontSize: '12px' }}>Audits</span>
+        <span className="mono" style={{ fontWeight: 800, fontSize: '0.9231rem' }}>Audits</span>
         <div style={{ display: 'flex', gap: '4px' }}>
           <button className="ghost small-btn" onClick={refresh} title="Refresh">↻</button>
         </div>
       </div>
       <div className="audit-items">
         {audits.length === 0 ? (
-          <div className="muted mono" style={{ fontSize: '10px', padding: '12px 8px' }}>
+          <div className="muted mono" style={{ fontSize: '0.7692rem', padding: '12px 8px' }}>
             No audits yet. Run a collection to create one.
           </div>
         ) : (

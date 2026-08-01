@@ -345,18 +345,18 @@ main {
 }
 .probe-matrix-grid {
   display: grid;
-  grid-template-columns: 70px repeat(4, 1fr);
-  gap: 3px;
-  font-size: 11px;
+  grid-template-columns: 3.8462rem repeat(4, 1fr);
+  gap: 0.2308rem;
+  font-size: 0.8462rem;
 }
-.pm-corner { width: 70px; }
+.pm-corner { width: 3.8462rem; }
 .pm-header {
   font-family: var(--font-mono);
   font-weight: 700;
   color: var(--ink-3);
   text-align: center;
-  padding: 4px;
-  font-size: 10px;
+  padding: 0.3077rem;
+  font-size: 0.7692rem;
   text-transform: uppercase;
   border-bottom: var(--bw) solid var(--ink);
 }
@@ -364,9 +364,9 @@ main {
   font-family: var(--font-mono);
   font-weight: 600;
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: 0.7692rem;
   text-align: right;
-  padding: 6px 6px 6px 0;
+  padding: 0.4615rem 0.4615rem 0.4615rem 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -378,8 +378,8 @@ main {
   background: var(--paper-2);
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-sm);
-  padding: 4px 6px;
-  min-height: 56px;
+  padding: 0.3077rem 0.4615rem;
+  min-height: 4.3077rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -409,7 +409,7 @@ main {
 .pm-dash {
   color: var(--ink-3);
   text-align: center;
-  font-size: 14px;
+  font-size: 1.0769rem;
 }
 .pm-answer-row {
   display: flex;
@@ -420,16 +420,16 @@ main {
   line-height: 1.2;
 }
 .pm-answer {
-  font-size: 10px;
+  font-size: 0.7692rem;
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100px;
+  max-width: 7.6923rem;
 }
 .pm-prob {
-  font-size: 9px;
+  font-size: 0.6923rem;
   color: var(--ink-3);
   font-weight: 400;
   flex-shrink: 0;
@@ -730,8 +730,8 @@ input[type="range"]::-moz-range-thumb {
 
 /* Audit list sidebar */
 .audit-list {
-  width: 220px;
-  min-width: 220px;
+  width: 16.9231rem;
+  min-width: 16.9231rem;
   border-right: var(--bw) solid var(--ink);
   display: flex;
   flex-direction: column;
@@ -778,10 +778,10 @@ input[type="range"]::-moz-range-thumb {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 150px;
+  max-width: 11.5385rem;
 }
 .audit-del {
-  font-size: 14px;
+  font-size: 1.0769rem;
   padding: 0 4px;
   line-height: 1;
   opacity: 0.5;
