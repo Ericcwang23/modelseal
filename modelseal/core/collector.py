@@ -34,6 +34,7 @@ class ProbeResult:
     normalized_answer: Optional[str]
     timestamp: float
     tokens: int = 0
+    error: Optional[str] = None
 
 
 @dataclass
@@ -286,6 +287,7 @@ async def collect_fingerprint(
                     raw = ""
                     normalized = None
                     tokens = 0
+                    err_msg = f"{type(e).__name__}: {str(e)[:200]}"
                     progress.failed += 1
                     progress.elapsed_seconds = time.time() - start_time
                     if on_progress:
@@ -300,6 +302,7 @@ async def collect_fingerprint(
                             raw_answer="",
                             normalized_answer=None,
                             timestamp=time.time(),
+                            error=err_msg,
                         )
                         on_sample(sample_idx, result)
                     return

@@ -225,7 +225,8 @@ export function ConfigBar() {
             setFingerprint(payload.fingerprint)
             setProgress(payload.completed, payload.total)
             if (payload.total_tokens) setTotalTokens(payload.total_tokens)
-            addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: ${payload.normalized_answer === null ? 'FAILED' : `"${payload.normalized_answer}"`}`)
+            const failReason = payload.error ? ` (${payload.error})` : ''
+            addLogEntry(`[${payload.completed}/${payload.total}] ${payload.cell_id}: ${payload.normalized_answer === null ? 'FAILED' + failReason : `"${payload.normalized_answer}"`}`)
           } else if (payload.type === 'done') {
             if (payload.fingerprint) setFingerprint(payload.fingerprint)
             if (payload.verification) setVerification(payload.verification)

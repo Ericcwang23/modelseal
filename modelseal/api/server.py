@@ -395,6 +395,7 @@ async def collect_stream(req: CollectRequest):
                 "sample_idx": result.sample_idx,
                 "raw_answer": result.raw_answer,
                 "normalized_answer": result.normalized_answer,
+                "error": result.error,
                 "fingerprint": fp.to_dict(),
                 "completed": sum(len(v) for v in results.values()),
                 "total": req.samples_per_cell * 40,
