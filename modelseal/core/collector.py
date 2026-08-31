@@ -49,6 +49,7 @@ class CollectionConfig:
     max_concurrent: int = 3
     max_retries: int = 3
     retry_base_delay: float = 1.0
+    rpm: int = 0  # requests per minute, 0 = unlimited
     reasoning_effort: Optional[str] = None  # "none" disables reasoning
 
 
@@ -60,6 +61,45 @@ class CollectionProgress:
     failed: int = 0
     current_cell: str = ""
     elapsed_seconds: float = 0.0
+
+
+def _extract_content(resp: "httpx.Response") -> str:
+    """Parse model output from either a normal JSON response or an SSE stream.
+
+    Some OpenAI-compatible gateways (e.g. one-api based relays) force
+    `stream: true` and return Server-Sent-Events even when we don't ask for
+    it. This handles both shapes:
+      - normal:  {"choices":[{"message":{"content":"..."}}], ...}
+      - SSE:     data: {"choices":[{"delta":{"content":"..."}}]}\n\n ...
+    """
+    import json as _json
+    ctype = resp.headers.get("content-type", "")
+    text = resp.text
+    # SSE detection: event-stream content-type OR body starts with "data:"
+    if "text/event-stream" in ctype or text.lstrip().startswith("data:"):
+        collected = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[len("data:"):].strip()
+            if payload in ("", "[DONE]"):
+                continue
+            try:
+                chunk = _json.loads(payload)
+            except _json.JSONDecodeError:
+                continue
+            choices = chunk.get("choices") or []
+            if not choices:
+                continue
+            delta = choices[0].get("delta") or {}
+            piece = delta.get("content")
+            if piece:
+                collected.append(piece)
+        return "".join(collected).strip()
+    # Normal JSON path
+    data = resp.json()
+    return data["choices"][0]["message"]["content"].strip()
 
 
 async def send_single_probe(
@@ -111,11 +151,16 @@ async def send_single_probe(
                 continue
 
             resp.raise_for_status()
-            data = resp.json()
-            raw = data["choices"][0]["message"]["content"].strip()
+            raw = _extract_content(resp)
+            if not raw:
+                raise ValueError("empty content from model response")
             normalized = normalize_answer(raw, cell.probe_type.value, cell.language.value)
-            usage = data.get("usage", {})
-            tokens = usage.get("total_tokens", 0)
+            # Best-effort token usage (may be absent on SSE streams)
+            try:
+                usage = resp.json().get("usage", {}) if "text/event-stream" not in resp.headers.get("content-type", "") else {}
+            except Exception:
+                usage = {}
+            tokens = usage.get("total_tokens", 0) if isinstance(usage, dict) else 0
             return raw, normalized, tokens
 
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
@@ -141,6 +186,32 @@ def _build_existing_index(
     for cell_id, results in existing.items():
         idx[cell_id] = {r.sample_idx for r in results}
     return idx
+
+
+class _RateLimiter:
+    """Simple token-bucket rate limiter driven by an asyncio lock + sleep.
+
+    Limits to `rpm` requests per minute. rpm=0 means no limiting.
+    """
+
+    def __init__(self, rpm: int):
+        self.rpm = rpm
+        self._lock = asyncio.Lock()
+        if rpm > 0:
+            self._min_interval = 60.0 / rpm
+        else:
+            self._min_interval = 0.0
+        self._last = 0.0
+
+    async def acquire(self):
+        if self._min_interval <= 0:
+            return
+        async with self._lock:
+            now = time.time()
+            wait = self._min_interval - (now - self._last)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._last = time.time()
 
 
 async def collect_fingerprint(
@@ -197,6 +268,7 @@ async def collect_fingerprint(
         return results
 
     semaphore = asyncio.Semaphore(config.max_concurrent)
+    limiter = _RateLimiter(config.rpm)
 
     async with httpx.AsyncClient() as client:
         async def run_sample(cell: ProbeCell, sample_idx: int):
@@ -205,6 +277,7 @@ async def collect_fingerprint(
                 return
 
             async with semaphore:
+                await limiter.acquire()
                 progress.current_cell = cell.cell_id
                 try:
                     raw, normalized, tokens = await send_single_probe(client, config, cell)

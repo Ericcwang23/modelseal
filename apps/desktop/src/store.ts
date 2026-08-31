@@ -7,7 +7,8 @@ type AppState = {
   apiKey: string
   modelName: string
   samplesPerCell: number
-  setConfig: (c: Partial<Pick<AppState, 'baseUrl' | 'apiKey' | 'modelName' | 'samplesPerCell'>>) => void
+  rpm: number
+  setConfig: (c: Partial<Pick<AppState, 'baseUrl' | 'apiKey' | 'modelName' | 'samplesPerCell' | 'rpm'>>) => void
 
   // Multi-endpoint management
   endpoints: Endpoint[]
@@ -59,6 +60,7 @@ export const useStore = create<AppState>((set, get) => ({
   apiKey: '',
   modelName: '',
   samplesPerCell: 30,
+  rpm: 60,
   setConfig: (c) => set(c),
 
   endpoints: [],

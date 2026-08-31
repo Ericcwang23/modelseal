@@ -242,6 +242,7 @@ class CollectRequest(BaseModel):
     max_concurrent: int = 3
     max_retries: int = 3
     retry_base_delay: float = 1.0
+    rpm: int = 0  # requests per minute, 0 = unlimited (rate limiting)
     resume: bool = False
     reasoning_effort: Optional[str] = "none"  # default: disable reasoning
 
@@ -272,6 +273,7 @@ async def collect(req: CollectRequest):
         max_concurrent=req.max_concurrent,
         max_retries=req.max_retries,
         retry_base_delay=req.retry_base_delay,
+        rpm=req.rpm,
         reasoning_effort=req.reasoning_effort,
     )
 

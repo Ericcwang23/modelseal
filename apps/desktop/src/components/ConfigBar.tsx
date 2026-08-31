@@ -7,7 +7,7 @@ const API_BASE = 'http://127.0.0.1:8765'
 
 export function ConfigBar() {
   const {
-    baseUrl, apiKey, modelName, samplesPerCell,
+    baseUrl, apiKey, modelName, samplesPerCell, rpm,
     setConfig, isCollecting, setCollecting,
     setProgress, setFingerprint, setVerification,
     addLogEntry, clearLog,
@@ -26,6 +26,7 @@ export function ConfigBar() {
     max_concurrent: 3,
     max_retries: 3,
     retry_base_delay: 1.0,
+    rpm: 60,
     threshold: 0.15,
   })
   const [pendingSession, setPendingSession] = useState<{
@@ -55,6 +56,7 @@ export function ConfigBar() {
         max_concurrent: cfg.max_concurrent ?? 3,
         max_retries: cfg.max_retries ?? 3,
         retry_base_delay: cfg.retry_base_delay ?? 1.0,
+        rpm: cfg.rpm ?? 60,
         threshold: cfg.threshold ?? 0.15,
       })
     }).catch(() => {})
@@ -200,6 +202,7 @@ export function ConfigBar() {
           max_concurrent: collectParams.max_concurrent,
           max_retries: collectParams.max_retries,
           retry_base_delay: collectParams.retry_base_delay,
+          rpm: collectParams.rpm,
           reasoning_effort: 'none',
         }),
       })
@@ -375,6 +378,28 @@ export function ConfigBar() {
           <option value={30}>30 (default)</option>
           <option value={50}>50 (thorough)</option>
         </select>
+      </div>
+
+      {/* RPM rate limit */}
+      <div className="cb-group">
+        <label className="cb-label">RPM</label>
+        <input
+          type="number"
+          min={0}
+          step={1}
+          className="rpm-input"
+          value={rpm}
+          onChange={e => {
+            const v = Number(e.target.value)
+            setConfig({ rpm: v })
+            fetch(`${API_BASE}/api/config`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ rpm: v }),
+            })
+          }}
+          disabled={isCollecting}
+        />
       </div>
 
       {/* Run button */}

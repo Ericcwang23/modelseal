@@ -29,8 +29,8 @@ def cmd_verify(args):
     refs = _load_reference_fingerprints()
     result = verify_endpoint(fp, refs, args.model)
 
-    print(f"
-{chr(61)*50}")
+    print()
+    print(chr(61)*50)
     print(f"Model:      {result.claimed_model}")
     print(f"Verdict:    {result.verdict.value.upper()}")
     print(f"JSD:        {result.jsd:.4f}")
@@ -39,8 +39,7 @@ def cmd_verify(args):
     print(f"Samples:    {result.samples_collected}")
     if result.matched_model and result.matched_model != result.claimed_model:
         print(f"Best match: {result.matched_model}")
-    print(f"{chr(61)*50}
-")
+    print(chr(61)*50)
 
     if result.verdict == Verdict.MISMATCH:
         sys.exit(1)
