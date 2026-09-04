@@ -4,11 +4,20 @@ Runs on localhost, called by the Tauri frontend.
 Handles: theme delivery, fingerprint collection, verification, reference library management.
 """
 
+import asyncio
 import json
 import os
 import time
 import logging
 from pathlib import Path
+
+# Defensive: strip proxy env vars at import time so httpx/urllib never try
+# to route through a WSL-side proxy that isn't reachable from the Windows
+# process (mihomo runs on the host, port 7890 is not bridged into WSL).
+for _k in ("HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy","REQUESTS_CA_BUNDLE","SSL_CERT_FILE"):
+    os.environ.pop(_k, None)
+os.environ["NO_PROXY"] = "*"
+os.environ["no_proxy"] = "*"
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
@@ -120,6 +129,49 @@ def save_audit(aid: str, audit: dict):
     audit["updated_at"] = time.time()
     path = audit_path(aid)
     path.write_text(json.dumps(audit, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _build_audit(
+    sid: str,
+    req: "CollectRequest",
+    status: str,
+    collected: int,
+    expected: int,
+    started_at: float,
+    *,
+    fingerprint: dict | None = None,
+    verification: dict | None = None,
+    error: str | None = None,
+) -> dict:
+    """Build an audit dict for collect_stream / collect.
+
+    Centralised so the same record shape is used when the audit is first
+    written (status="collecting"), persisted on error (status="partial"),
+    and finalised on success (status="completed").
+    """
+    audit = {
+        "audit_id": sid,
+        "model_name": req.model_name,
+        "base_url": req.base_url,
+        "status": status,
+        "samples_per_cell": req.samples_per_cell,
+        "collected_samples": collected,
+        "total_expected": expected,
+        "progress": round(collected / expected * 100, 1) if expected else 0,
+        "created_at": started_at,
+    }
+    if fingerprint is not None:
+        audit["fingerprint"] = fingerprint
+    if verification is not None:
+        audit["verification"] = verification
+    if error is not None:
+        audit["error"] = error
+    return audit
+
+
+def write_audit(aid: str, audit: dict) -> None:
+    """Public alias for save_audit used by collect_stream/collect."""
+    save_audit(aid, audit)
 
 def load_audit(aid: str) -> dict | None:
     """Load a single audit record."""
@@ -238,7 +290,7 @@ class CollectRequest(BaseModel):
     model_name: str
     samples_per_cell: int = 30
     temperature: float = 1.0
-    max_tokens: int = 16
+    max_tokens: int = 64
     max_concurrent: int = 3
     max_retries: int = 3
     retry_base_delay: float = 1.0
@@ -339,15 +391,24 @@ async def collect_stream(req: CollectRequest):
       - cell_id, sample_idx, raw_answer, normalized_answer (for 'sample')
       - fingerprint: partial fingerprint dict (for 'sample')
       - verification: full verification result (for 'done')
+
+    An audit record is created up-front (status="collecting") so the run
+    shows up in the history list even if the stream is interrupted by a
+    browser close, network drop, or upstream failure. The same record is
+    then upgraded to "partial" on error or "completed" on success.
     """
     sid = session_id(req.base_url, req.model_name, req.samples_per_cell)
-
     # Always load existing results for incremental collection (e.g. 10→30)
     existing_results = load_session_results(sid)
-    if existing_results:
-        total_existing = sum(len(v) for v in existing_results.values())
-        if total_existing > 0:
-            logger.info("Incremental collection: %d existing samples for session %s", total_existing, sid)
+    existing_count = sum(len(v) for v in existing_results.values())
+    if existing_count:
+        logger.info("Incremental collection: %d existing samples for session %s", existing_count, sid)
+
+    expected = req.samples_per_cell * 40
+    started_at = time.time()
+    write_audit(sid, _build_audit(
+        sid, req, "collecting", existing_count, expected, started_at,
+    ))
 
     config = CollectionConfig(
         base_url=req.base_url,
@@ -369,19 +430,20 @@ async def collect_stream(req: CollectRequest):
         "temperature": req.temperature,
         "max_tokens": req.max_tokens,
         "max_concurrent": req.max_concurrent,
-        "started_at": time.time(),
+        "started_at": started_at,
     })
 
     async def event_stream():
         from collections import defaultdict
-        import asyncio as _asyncio
         results: dict[str, list] = {c.cell_id: [] for c in get_all_cells()}
         if existing_results:
             for cell_id, prior in existing_results.items():
                 if cell_id in results:
                     results[cell_id] = list(prior)
 
-        queue: _asyncio.Queue = _asyncio.Queue()
+        queue: asyncio.Queue = asyncio.Queue()
+        stream_error: dict = {"value": None}
+        last_payload: dict = {}
 
         def on_sample(sample_idx, result):
             append_session_result(sid, result)
@@ -405,24 +467,67 @@ async def collect_stream(req: CollectRequest):
 
         async def run_collection():
             try:
+                logger.info("Starting collect_fingerprint")
                 await collect_fingerprint(
                     config, on_sample=on_sample, existing_results=existing_results
                 )
+                logger.info("collect_fingerprint completed")
                 queue.put_nowait({"type": "done"})
             except Exception as e:
+                logger.error(f"Collection error: {e}", exc_info=True)
+                stream_error["value"] = str(e)
                 queue.put_nowait({"type": "error", "message": str(e)})
 
-        task = _asyncio.create_task(run_collection())
+        task = asyncio.create_task(run_collection())
 
-        while True:
-            payload = await queue.get()
-            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
-            if payload["type"] in ("done", "error"):
-                break
+        def _finalise_partial():
+            """Persist whatever was collected as a partial audit."""
+            try:
+                total_samples = sum(len(v) for v in results.values())
+            except Exception:
+                total_samples = 0
+            error_msg = stream_error["value"] or "client disconnected"
+            try:
+                write_audit(sid, _build_audit(
+                    sid, req, "partial", total_samples, expected, started_at,
+                    error=error_msg,
+                ))
+            except Exception:
+                logger.exception("Failed to write partial audit")
 
-        await task
+        try:
+            while True:
+                payload = await queue.get()
+                last_payload = payload
+                yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                if payload["type"] in ("done", "error"):
+                    break
+        except (asyncio.CancelledError, GeneratorExit):
+            # Client disconnected (browser tab closed, network drop, etc.)
+            stream_error["value"] = stream_error["value"] or "client disconnected"
+            task.cancel()
+            try:
+                await task
+            except BaseException:
+                pass
+            _finalise_partial()
+            raise
+        except BaseException:
+            # Anything else — still persist a partial audit so the run is not
+            # silently lost from the history.
+            stream_error["value"] = stream_error["value"] or "unexpected error"
+            _finalise_partial()
+            raise
+        finally:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except BaseException:
+                    pass
 
-        if payload["type"] == "done":
+        # Normal completion path: stream ended with `done` or `error`.
+        if last_payload and last_payload.get("type") == "done":
             fp = build_fingerprint(req.model_name, results)
             # Keep session JSONL for incremental re-collection
             refs = _load_reference_fingerprints()
@@ -434,22 +539,11 @@ async def collect_stream(req: CollectRequest):
             )
             ver_dict = verification.to_dict()
             total_samples = sum(len(v) for v in results.values())
-            expected = req.samples_per_cell * 40
-            audit = {
-                "audit_id": sid,
-                "model_name": req.model_name,
-                "base_url": req.base_url,
-                "status": "completed",
-                "samples_per_cell": req.samples_per_cell,
-                "collected_samples": total_samples,
-                "total_expected": expected,
-                "progress": round(total_samples / expected * 100, 1) if expected else 0,
-                "fingerprint": fp.to_dict(),
-                "verification": ver_dict,
-                "created_at": time.time(),
-                "updated_at": time.time(),
-            }
-            save_audit(sid, audit)
+            write_audit(sid, _build_audit(
+                sid, req, "completed", total_samples, expected, started_at,
+                fingerprint=fp.to_dict(),
+                verification=ver_dict,
+            ))
             final_total_tokens = sum(getattr(r, "tokens", 0) for cell_results in results.values() for r in (cell_results if isinstance(cell_results, list) else []))
             final_payload = {
                 "type": "done",
@@ -459,6 +553,11 @@ async def collect_stream(req: CollectRequest):
                 "total_tokens": final_total_tokens,
             }
             yield f"data: {json.dumps(final_payload, ensure_ascii=False)}\n\n"
+        else:
+            # Stream errored (upstream failure / exception in run_collection).
+            # Persist whatever was collected so the run still shows up in
+            # history with status="partial".
+            _finalise_partial()
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
@@ -718,8 +817,15 @@ async def list_models(req: dict):
         headers["Authorization"] = f"Bearer {api_key}"
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(url, headers=headers)
+        async with httpx.AsyncClient(timeout=15, trust_env=False, http2=False) as client:
+            try:
+                resp = await client.get(url, headers=headers)
+            except Exception as inner_e:
+                import logging
+                logging.getLogger("modelseal.api").warning(
+                    "models probe GET failed: url=%s err=%s", url, inner_e, exc_info=True
+                )
+                raise
         resp.raise_for_status()
         data = resp.json()
         # OpenAI format: {data: [{id: "model-name", ...}, ...]}
